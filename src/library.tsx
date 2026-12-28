@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, Search, X } from 'lucide-react'
-import { songArt } from './art'
+import { sceneBackground, songArt } from './art'
 import { songs } from './music'
 import type { PracticeSession } from './session'
 import './library.css'
@@ -91,7 +91,7 @@ export function Library({ s, close }: { s: PracticeSession; close: () => void })
               <span
                 aria-hidden="true"
                 className="library-icon"
-                style={{ backgroundImage: `url("${songArt(song)}"), url("/meadow.webp")` }}
+                style={{ backgroundImage: sceneBackground(songArt(song)) }}
               />
               <span className="library-details">
                 <strong>

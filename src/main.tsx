@@ -28,7 +28,7 @@ import {
   Minimize2,
   ChartNoAxesColumnIncreasing,
 } from 'lucide-react'
-import { songArt } from './art'
+import { sceneBackground, songArt } from './art'
 import { PracticeSession } from './session'
 import { Library } from './library'
 import { Score, VirtualPiano, Range, SeekBar } from './instruments'
@@ -81,7 +81,7 @@ function Header({ s, open, dark, focused, toggleDark, toggleFocus }: Props & Dis
     <header>
       <div className="wrap top">
         <div className="brand" aria-label="KeyTrack">
-          <img src="/piano.svg" alt="" />
+          <img src={import.meta.env.BASE_URL + 'piano.svg'} alt="" />
           <span>KeyTrack</span>
         </div>
         <nav>
@@ -152,7 +152,7 @@ function Player({ s, open, dark }: Props & Pick<Display, 'dark'>) {
   const { line } = s
   const { song, loop } = line
   const free = line.mode === 'free'
-  const art = dark ? '/moonlight.webp' : songArt(song)
+  const art = dark ? 'moonlight' : songArt(song)
   const changeBar = (delta: number) => {
     const max = loop?.[1] ?? line.totalMeasures
     const min = loop?.[0] ?? 1
@@ -166,7 +166,7 @@ function Player({ s, open, dark }: Props & Pick<Display, 'dark'>) {
           key={art}
           aria-hidden="true"
           className="landscape"
-          style={{ backgroundImage: 'url(' + art + ')' }}
+          style={{ backgroundImage: sceneBackground(art) }}
         />
         <div className="song" key={song.title}>
           <h1>
@@ -469,7 +469,7 @@ function App() {
                 Yamaha C5 · Salamander Grand Piano V3
                 <br />
                 Alexander Holm ·{' '}
-                <a href="/credits.txt" target="_blank" rel="noreferrer">
+                <a href={import.meta.env.BASE_URL + 'credits.txt'} target="_blank" rel="noreferrer">
                   CC BY 3.0 采样说明
                 </a>
               </p>

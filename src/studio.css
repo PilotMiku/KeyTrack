@@ -64,35 +64,35 @@
   background-size: cover;
   mask-image: linear-gradient(90deg, transparent, black 34%);
 }
-.scene[data-art='/autumn.webp'] {
+.scene[data-art='autumn'] {
   background: linear-gradient(115deg, #fff4e5, #ffebd2);
 }
-.scene[data-art='/autumn.webp'] .landscape {
+.scene[data-art='autumn'] .landscape {
   aspect-ratio: 4;
 }
-.scene[data-art='/autumn.webp'] .level {
+.scene[data-art='autumn'] .level {
   background: #f8dcbc;
   color: #974d1c;
 }
-.scene[data-art='/moonlight.webp'] {
+.scene[data-art='moonlight'] {
   color: #f6fbff;
   background: linear-gradient(110deg, #182945, #1d3554 48%, #1c3a60);
 }
-.scene[data-art='/moonlight.webp'] .landscape {
+.scene[data-art='moonlight'] .landscape {
   aspect-ratio: 3.52;
   background-position: right 42%;
   mask-image: linear-gradient(90deg, transparent, black 32%);
 }
-.scene[data-art='/moonlight.webp'] h1 button:hover {
+.scene[data-art='moonlight'] h1 button:hover {
   color: #abeada;
 }
-.scene[data-art='/moonlight.webp'] .meta {
+.scene[data-art='moonlight'] .meta {
   color: #d8e7f0;
 }
-.scene[data-art='/moonlight.webp'] .meta b {
+.scene[data-art='moonlight'] .meta b {
   background: #ffffff4a;
 }
-.scene[data-art='/moonlight.webp'] .level {
+.scene[data-art='moonlight'] .level {
   background: #4adcbc2e;
   color: #a2f8e8;
 }
@@ -480,7 +480,7 @@
     padding-top: 15px;
   }
   .landscape,
-  .scene[data-art='/moonlight.webp'] .landscape {
+  .scene[data-art='moonlight'] .landscape {
     max-width: 67%;
     height: calc(100% - 34px);
     mask-image: linear-gradient(90deg, transparent, black 55%);

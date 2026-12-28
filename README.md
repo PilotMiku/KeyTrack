@@ -2,6 +2,14 @@
 
 基于 React、TypeScript、Vite 和原生 Web Audio / Web MIDI 的单页应用。无需服务端、账号或远程音源。曲库提供原创练习和经典主题单声部谱，支持按曲名、练习重点、类型和难度查找。
 
+## GitHub Pages
+
+[打开在线练习室](https://pilotmiku.github.io/KeyTrack/) · [查看部署记录](https://github.com/PilotMiku/KeyTrack/actions/workflows/pages.yml)
+
+推送到 `main` 会触发 [Pages 工作流](.github/workflows/pages.yml)。工作流先运行单元测试，按 Pages 返回的站点路径构建，再发布 `dist/`。也可以在 Actions 中选择「Deploy KeyTrack to GitHub Pages」并点击「Run workflow」。仓库的 Settings → Pages → Source 需选择 GitHub Actions。
+
+本地验证项目子路径时，运行 `npm run build -- --base=/KeyTrack/` 和 `npm run preview -- --base=/KeyTrack/`，然后打开预览地址下的 `/KeyTrack/`。
+
 ## 启动和检查
 
 使用 Node.js 22.12+ 或 24，项目已提供 npm 锁文件。
