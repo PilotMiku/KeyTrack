@@ -1,0 +1,521 @@
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  type CSSProperties,
+} from 'react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  Keyboard,
+  ListMusic,
+  Piano,
+  Timer,
+  Volume2,
+  VolumeX,
+  ArrowDownToLine,
+  MoveHorizontal,
+} from 'lucide-react'
+import { scoreWindow } from './score-window'
+import { Roll, RollHeader, compactRange } from './roll-view'
+import { hasBlack, midiToJianpu, midiToKeyLabel, pitchName, whitePitches } from './music'
+import type { PracticeSession } from './session'
+
+type Props = { s: PracticeSession }
+
+type RangeProps = {
+  label: string
+  valueText?: string
+  value: number
+  max: number
+  step: number
+  onChange: (n: number) => void
+}
+export function Range({ label, valueText, value, max, step, onChange }: RangeProps) {
+  const stop = (100 * value) / max + '%'
+  return (
+    <input
+      type="range"
+      aria-label={label}
+      aria-valuetext={valueText}
+      min={0}
+      max={max}
+      step={step}
+      style={{ '--progress': stop } as CSSProperties}
+      value={value}
+      onPointerUp={(e) => e.currentTarget.blur()}
+      onChange={(e) => onChange(e.target.valueAsNumber)}
+    />
+  )
+}
+
+const time = (seconds: number) =>
+  [Math.floor(seconds / 60), Math.floor(seconds % 60)].map((n) => String(n).padStart(2, '0')).join(':')
+
+export function SeekBar({ s }: Props) {
+  const { line, beatsPerBar, secondsPerBeat } = s
+  const { loop, totalMeasures, totalBeats } = line
+  const [preview, setPreview] = useState<number | null>(null)
+  function showPreview(e: PointerEvent<HTMLDivElement>) {
+    const { left, width } = e.currentTarget.getBoundingClientRect()
+    // The native range travels from thumb center to thumb center.
+    const position = (e.clientX - left - 8) / Math.max(1, width - 16)
+    setPreview(Math.min(1, Math.max(0, position)))
+  }
+  function location(beat: number) {
+    if (beat >= totalBeats) return '曲终'
+    return (
+      '第 ' +
+      (Math.floor(beat / beatsPerBar) + 1) +
+      ' 小节 · 第 ' +
+      ((Math.floor(beat) % beatsPerBar) + 1) +
+      ' 拍'
+    )
+  }
+  return (
+    <div className="scrub">
+      <span>{time(line.beat * secondsPerBeat)}</span>
+      <div
+        className="seekbar"
+        onPointerDown={showPreview}
+        onPointerMove={showPreview}
+        onPointerLeave={() => setPreview(null)}
+        onPointerUp={() => setPreview(null)}
+        onPointerCancel={() => setPreview(null)}
+      >
+        <Range
+          label="播放进度"
+          valueText={location(line.beat)}
+          value={line.beat}
+          max={totalBeats}
+          step={0.01}
+          onChange={(beat) => s.seek(beat)}
+        />
+        <div className="ruler" aria-hidden="true">
+          {totalMeasures <= 40 &&
+            Array.from({ length: totalMeasures - 1 }, (_, i) => (
+              <i key={i} style={{ left: (100 * (i + 1)) / totalMeasures + '%' }} />
+            ))}
+          {loop && (
+            <b
+              style={{
+                left: (100 * (loop[0] - 1)) / totalMeasures + '%',
+                right: 100 - (100 * loop[1]) / totalMeasures + '%',
+              }}
+            />
+          )}
+          {preview !== null && (
+            <span className="seek-preview" style={{ left: preview * 100 + '%' }}>
+              {location(preview * totalBeats)}
+            </span>
+          )}
+        </div>
+      </div>
+      <span>{time(totalBeats * secondsPerBeat)}</span>
+    </div>
+  )
+}
+
+function pageLength() {
+  return window.innerWidth < 500 ? 1 : window.innerWidth < 900 ? 2 : 4
+}
+
+function HoldMeter({ s }: Props) {
+  const { target, line } = s
+  const seconds = (target?.durationBeat ?? 1) * s.secondsPerBeat
+  const held = s.lastSeconds
+  const match =
+    target &&
+    !target.isRest &&
+    s.last &&
+    !s.wrong &&
+    (target.pitch === s.last.midi || (!line.strict && (s.last.midi - target.pitch) % 12 === 0))
+  const manual = match && !s.challenge && !line.playing && s.lastDuration === undefined
+  const progress = manual ? Math.min(1, held / seconds) : line.progress
+  if (!target)
+    return (
+      <div className="meter">
+        <Timer size={17} />
+        {line.ended ? '全曲完成' : '自由弹奏'}
+        {!line.ended && s.last && ' · 按键时长 ' + held.toFixed(2) + ' 秒'}
+      </div>
+    )
+  return (
+    <div className={'meter' + (s.wrong ? ' wrong' : '')}>
+      <Timer size={17} />
+      <span className="prompt">
+        {s.wrong
+          ? '请按 ' + target.key
+          : line.waiting
+            ? '等待 ' + target.key
+            : target.isRest
+              ? '休止'
+              : '按住'}{' '}
+        {target.durationBeat} 拍
+      </span>
+      <div className="track">
+        <i style={{ width: progress * 100 + '%' }} />
+      </div>
+      <span className="numbers">
+        {(progress * seconds).toFixed(2)} / {seconds.toFixed(2)} s
+      </span>
+    </div>
+  )
+}
+
+export function Score({ s }: Props) {
+  const [view, setView] = useState('双视图')
+  const [capacity, setCapacity] = useState(pageLength)
+  const [reduced, setReduced] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const drag = useRef<{ x: number; beat: number; id: number; resume: boolean; moving: boolean } | null>(
+    null,
+  )
+  const suppress = useRef(false)
+  useEffect(() => {
+    const motion = matchMedia('(prefers-reduced-motion: reduce)')
+    const reduce = () => setReduced(motion.matches)
+    const resize = () => setCapacity(pageLength())
+    motion.addEventListener('change', reduce)
+    window.addEventListener('resize', resize)
+    return () => {
+      window.removeEventListener('resize', resize)
+      motion.removeEventListener('change', reduce)
+    }
+  }, [])
+  const { line, beatsPerBar: beats } = s
+  const { start, size, shift, end } = scoreWindow(
+    line.beat / beats,
+    line.totalMeasures,
+    capacity,
+    reduced || line.mode === 'free',
+  )
+  function begin(e: PointerEvent<HTMLDivElement>) {
+    if (!e.isPrimary || e.button !== 0) return
+    suppress.current = false
+    drag.current = {
+      x: e.clientX,
+      beat: line.beat,
+      id: e.pointerId,
+      resume: line.playing,
+      moving: false,
+    }
+    // Capture on the note until the gesture becomes a drag (preserve tap-to-seek).
+    const note = (e.target as HTMLElement).closest('button')
+    const capture = note ?? e.currentTarget
+    capture.setPointerCapture(e.pointerId)
+  }
+  function move(e: PointerEvent<HTMLDivElement>) {
+    const d = drag.current
+    if (!d || d.id !== e.pointerId) return
+    const delta = d.x - e.clientX
+    if (!d.moving) {
+      if (Math.abs(delta) < 5) return
+      d.moving = suppress.current = true
+      e.currentTarget.setPointerCapture(e.pointerId)
+      e.currentTarget.classList.add('scrubbing')
+      if (d.resume) s.pause()
+    }
+    const beat = d.beat + (delta * beats * size) / e.currentTarget.clientWidth
+    s.seek(Math.min(line.totalBeats, Math.max(0, beat)))
+  }
+  function finish(e: PointerEvent<HTMLDivElement>) {
+    const d = drag.current
+    if (!d || d.id !== e.pointerId) return
+    drag.current = null
+    e.currentTarget.classList.remove('scrubbing')
+    if (!d.moving || line.ended) return
+    if (line.mode === 'wait') s.seek(s.note.startBeat)
+    if (d.resume) s.toggle()
+  }
+  const page = Math.floor((s.measure - 1) / size) * size
+  const beat = Math.floor(line.beat) % beats
+  return (
+    <section className="card score">
+      <div className="bar">
+        <h2>
+          <ListMusic />
+          练习曲谱
+        </h2>
+        {s.target && (
+          <div className="beat-dots" role="img" aria-label={'当前第 ' + (beat + 1) + ' 拍'}>
+            {Array.from({ length: beats }, (_, i) => (
+              <i key={i} className={i === beat ? 'active' : ''} />
+            ))}
+          </div>
+        )}
+        <div className="views">
+          {['双视图', '简谱', '键盘谱'].map((v) => (
+            <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>
+              {v}
+            </button>
+          ))}
+          {line.mode !== 'free' && (
+            <button onClick={() => s.toggleRoll()}>
+              <ArrowDownToLine size={15} />
+              下落谱
+            </button>
+          )}
+        </div>
+      </div>
+      <div
+        className="staff"
+        key={line.song.title}
+        onPointerDown={begin}
+        onPointerMove={move}
+        onPointerUp={finish}
+        onPointerCancel={finish}
+        onClickCapture={(e) => {
+          if (suppress.current && e.detail > 0) {
+            e.stopPropagation()
+            suppress.current = false
+          }
+        }}
+      >
+        <div className="score-strip" style={{ transform: 'translate3d(-' + shift + '%,0,0)' }}>
+          {Array.from({ length: end - start }, (_, i) => {
+            const bar = start + i
+            const selected = !!s.target && bar + 1 === s.measure
+            return (
+              <div
+                key={bar}
+                data-bar={bar + 1}
+                style={{ flexBasis: 100 / size + '%' }}
+                className={'measure' + (selected ? ' selected' : '')}
+              >
+                <div className="measure-label">{String(bar + 1).padStart(2, '0')}</div>
+                <div className="notes">
+                  {line.song.notes
+                    .filter((n) => Math.floor(n.startBeat / beats) === bar)
+                    .map((n) => {
+                      const current = s.target === n
+                      const done = n.startBeat < line.beat && !current && line.mode !== 'free'
+                      const state = current ? 'current' : done ? 'done' : ''
+                      const text = n.isRest ? '休止' : pitchName(n.pitch) + ' · ' + n.key
+                      const label = text + ' · ' + n.durationBeat + ' 拍'
+                      return (
+                        <div
+                          key={n.startBeat}
+                          className={'slot' + (n.durationBeat < 1 ? ' half' : '')}
+                          style={{
+                            width: (n.durationBeat / beats) * 100 + '%',
+                            paddingInline: n.durationBeat * 3,
+                          }}
+                        >
+                          <button
+                            className={'note ' + state + (n.isRest ? ' rest' : '')}
+                            aria-current={current}
+                            aria-label={label}
+                            title={label}
+                            onClick={() => s.seek(n.startBeat)}
+                          >
+                            {current && (
+                              <i className="fill" style={{ width: line.progress * 100 + '%' }} />
+                            )}
+                            {view !== '键盘谱' && (
+                              <strong
+                                className={
+                                  n.pitch >= 72
+                                    ? 'high'
+                                    : n.pitch >= 0 && n.pitch < 60
+                                      ? 'low'
+                                      : undefined
+                                }
+                              >
+                                {n.jianpu.replace(/[\u0307\u0323]/g, '')}
+                              </strong>
+                            )}
+                            {view !== '简谱' && <kbd>{n.key}</kbd>}
+                          </button>
+                        </div>
+                      )
+                    })}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+      <div className="bar under">
+        <HoldMeter s={s} />
+        <div className="pages">
+          <span className="drag-tip">
+            <MoveHorizontal size={15} />
+            左右拖动调整进度
+          </span>
+          <button title="上一页" disabled={!page} onClick={() => s.seek((page - size) * beats)}>
+            <ChevronLeft size={17} />
+          </button>
+          <span>
+            第 {s.measure} / {line.totalMeasures} 小节
+          </span>
+          <button
+            title="下一页"
+            disabled={page + size >= line.totalMeasures}
+            onClick={() => s.seek((page + size) * beats)}
+          >
+            <ChevronRight size={17} />
+          </button>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function Key({
+  s,
+  midi,
+  labels,
+  black = false,
+}: Props & { midi: number; labels: boolean; black?: boolean }) {
+  const held = s.bus.activeNotes.get(midi)
+  const target = s.target?.pitch === midi && s.countIn === 0
+  const progress = held
+    ? Math.min(
+        1,
+        (s.now - held.startTime) / 1000 / s.secondsPerBeat / (target ? s.note.durationBeat : 1),
+      )
+    : target && s.line.playing
+      ? s.line.progress
+      : 0
+  const label = midiToKeyLabel(midi)
+  function press(e: PointerEvent<HTMLButtonElement>) {
+    if (e.button !== 0) return
+    e.preventDefault()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    s.bus.noteOn({ midi, source: 'pointer', velocity: s.keyboard.velocity })
+  }
+  const release = () => s.bus.noteOff({ midi, source: 'pointer' })
+  return (
+    <button
+      className={
+        'key ' + (black ? 'black' : 'white') + (target ? ' target' : '') + (held ? ' held' : '')
+      }
+      data-pitch={midi}
+      aria-pressed={!!held}
+      aria-label={pitchName(midi) + ' ' + label}
+      title={pitchName(midi) + ' · ' + label}
+      onPointerDown={press}
+      onPointerUp={release}
+      onLostPointerCapture={release}
+      onPointerCancel={release}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      {progress > 0 && <i style={{ height: progress * 100 + '%' }} />}
+      {!black && (
+        <>
+          {labels && <span>{label}</span>}
+          {midi % 12 === 0 && <small>{pitchName(midi)}</small>}
+        </>
+      )}
+    </button>
+  )
+}
+
+export function VirtualPiano({ s }: Props) {
+  const [labels, setLabels] = useState(true)
+  const [previous, setPrevious] = useState(0.75)
+  const { last } = s
+  const keys = useRef<HTMLDivElement>(null)
+  const compact = compactRange(s.line.song)
+  const follow = s.target?.pitch
+  useLayoutEffect(() => {
+    const strip = keys.current!
+    function center() {
+      if (s.falling) {
+        strip.scrollLeft = 0
+        return
+      }
+      // Keep G3–C5 accessible together on compact screens.
+      const key = strip.querySelector<HTMLElement>('[data-pitch="64"]')!
+      strip.scrollLeft = key.parentElement!.offsetLeft + key.offsetWidth / 2 - strip.clientWidth / 2
+    }
+    center()
+    window.addEventListener('resize', center)
+    return () => window.removeEventListener('resize', center)
+  }, [s.falling])
+  useLayoutEffect(() => {
+    const strip = keys.current!
+    function reveal() {
+      const pitch = follow ?? (last?.source !== 'pointer' ? last?.midi : undefined)
+      if (pitch === undefined || strip.scrollWidth <= strip.clientWidth) return
+      const key = strip.querySelector<HTMLElement>('[data-pitch="' + pitch + '"]')
+      if (!key) return
+      const bounds = strip.getBoundingClientRect()
+      const rect = key.getBoundingClientRect()
+      if (rect.left < bounds.left - 1 || rect.right > bounds.right + 1)
+        strip.scrollLeft += rect.left + rect.width / 2 - bounds.left - bounds.width / 2
+    }
+    reveal()
+    window.addEventListener('resize', reveal)
+    return () => window.removeEventListener('resize', reveal)
+  }, [follow, last])
+  return (
+    <section className="card piano">
+      {s.falling && <RollHeader s={s} />}
+      <div className="bar piano-tools">
+        {s.falling ? (
+          <HoldMeter s={s} />
+        ) : (
+          <h2>
+            <Piano />
+            虚拟钢琴
+          </h2>
+        )}
+        <div className="monitor">
+          {last ? (
+            <span title={'简谱 ' + midiToJianpu(last.midi) + ' · ' + midiToKeyLabel(last.midi)}>
+              {last.source.startsWith('midi:') ? 'MIDI · ' : ''}
+              {pitchName(last.midi)} · vel {last.velocity} · {s.lastSeconds.toFixed(2)} s
+            </span>
+          ) : (
+            <span>
+              最近按键 <b>—</b>
+            </span>
+          )}
+        </div>
+        <div className="tools">
+          <span
+            className={'tone-state ' + s.audio.status}
+            title="琴房音色，可在练习设置中调节触键和混响"
+          >
+            <i />
+            {s.audio.status === 'ready'
+              ? '原声三角琴'
+              : s.audio.status === 'loading'
+                ? '音源加载中'
+                : '合成备用音色'}
+          </span>
+          <button className="labels" aria-pressed={labels} onClick={() => setLabels(!labels)}>
+            <Keyboard size={18} />
+            键位提示
+            <i />
+          </button>
+          <b className="divider" />
+          <div className="volume">
+            <button
+              title={s.volume ? '静音' : '取消静音'}
+              onClick={() => {
+                if (s.volume) setPrevious(s.volume)
+                s.setVolume(s.volume ? 0 : previous)
+              }}
+            >
+              {s.volume ? <Volume2 size={20} /> : <VolumeX size={20} />}
+            </button>
+            <Range label="音量" value={s.volume} max={1} step={0.01} onChange={(n) => s.setVolume(n)} />
+          </div>
+        </div>
+      </div>
+      {s.falling && <Roll s={s} compact={compact} />}
+      <div className="keys" ref={keys}>
+        {whitePitches.map((midi) => (
+          <div key={midi} className={s.falling && !compact.includes(midi) ? 'pair outer' : 'pair'}>
+            <Key s={s} midi={midi} labels={labels} />
+            {hasBlack(midi) && <Key s={s} midi={midi + 1} black labels={labels} />}
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}

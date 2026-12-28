@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#f5f8f7" />
+    <script>
+      try {
+        if (localStorage.getItem('keytrack.theme') === 'dark') {
+          document.documentElement.dataset.theme = 'dark'
+          document.documentElement.style.colorScheme = 'dark'
+        }
+      } catch {}
+    </script>
+    <link rel="icon" href="/piano.svg" />
+    <link rel="preload" href="/salamander-v3/60v11.mp3" as="fetch" crossorigin />
+    <title>KeyTrack · 钢琴练习室</title>
+  </head>
+  <body style="margin: 0">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

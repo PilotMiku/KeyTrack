@@ -1,0 +1,46 @@
+{
+  "name": "keytrack",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "tsx --test tests/*.test.ts",
+    "test:browser": "node tests/browser.mjs && node tests/rhythm-browser.mjs && node tests/sampler-browser.mjs"
+  },
+  "dependencies": {
+    "@audio-samples/piano-mp3-harmonics": "1.0.5",
+    "@audio-samples/piano-mp3-pedals": "1.0.5",
+    "@audio-samples/piano-mp3-release": "1.0.5",
+    "@audio-samples/piano-mp3-velocity1": "1.0.5",
+    "@audio-samples/piano-mp3-velocity10": "1.0.5",
+    "@audio-samples/piano-mp3-velocity11": "1.0.5",
+    "@audio-samples/piano-mp3-velocity12": "1.0.5",
+    "@audio-samples/piano-mp3-velocity13": "1.0.5",
+    "@audio-samples/piano-mp3-velocity14": "1.0.5",
+    "@audio-samples/piano-mp3-velocity15": "1.0.5",
+    "@audio-samples/piano-mp3-velocity16": "1.0.5",
+    "@audio-samples/piano-mp3-velocity2": "1.0.5",
+    "@audio-samples/piano-mp3-velocity3": "1.0.5",
+    "@audio-samples/piano-mp3-velocity4": "1.0.5",
+    "@audio-samples/piano-mp3-velocity5": "1.0.5",
+    "@audio-samples/piano-mp3-velocity6": "1.0.5",
+    "@audio-samples/piano-mp3-velocity7": "1.0.5",
+    "@audio-samples/piano-mp3-velocity8": "1.0.5",
+    "@audio-samples/piano-mp3-velocity9": "1.0.5",
+    "lucide-react": "^0.577.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "playwright": "^1.58.0",
+    "tsx": "^4.21.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.1"
+  }
+}

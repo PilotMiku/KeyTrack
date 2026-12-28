@@ -1,0 +1,258 @@
+/* Horizontal notation uses the transport clock directly. No CSS easing on
+   the strip, playhead or held-key meter: all three must agree on every frame. */
+.staff {
+  display: block;
+  touch-action: pan-y;
+  overflow: hidden;
+  user-select: none;
+  cursor: grab;
+  padding-block: 6px;
+  margin-block: 12px 13px;
+  mask-image: linear-gradient(to right, transparent, #000 8px, #000 calc(100% - 8px), transparent);
+}
+.score-strip {
+  display: flex;
+  will-change: transform;
+}
+.score-strip .measure {
+  flex-grow: 0;
+  flex-shrink: 0;
+}
+.staff.scrubbing,
+.scrubbing .note {
+  cursor: grabbing;
+}
+.fill {
+  border-radius: 9px 0 0 9px;
+}
+.fill:after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: -1px;
+  height: 100%;
+  width: 2px;
+  background: #ffffff85;
+}
+.fill:before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  right: -4px;
+  width: 7px;
+  height: 7px;
+  background: #04715f;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px white;
+}
+.note {
+  transition:
+    color 0.14s,
+    background-color 0.14s,
+    box-shadow 0.16s,
+    transform 0.14s;
+}
+.note.current {
+  transition: box-shadow 0.13s;
+}
+.note kbd {
+  transition:
+    box-shadow 0.12s,
+    transform 0.12s;
+}
+.note:not(.current):hover {
+  transform: translateY(-2px);
+}
+.half .note strong {
+  font-size: 19px;
+  letter-spacing: -1px;
+}
+.half kbd {
+  font-size: 11px;
+}
+.drag-tip {
+  font-size: 12px;
+  margin-right: 12px;
+  color: var(--subtle);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.pages span:not(.drag-tip) {
+  text-align: center;
+  min-width: 95px;
+}
+.tone-state {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.tone-state i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.tone-state.ready {
+  color: var(--deep);
+}
+.tone-state.fallback {
+  color: #a55c2a;
+}
+.credits a {
+  color: var(--deep);
+}
+.room-setting input {
+  flex: 0 0 125px;
+  margin-right: 5px;
+}
+@media (max-width: 1000px) {
+  .tone-state,
+  .drag-tip {
+    display: none;
+  }
+}
+@media (max-height: 850px) and (min-width: 901px) {
+  .staff {
+    margin-block: 6px 8px;
+  }
+}
+@media (max-width: 690px) {
+  .staff {
+    margin-block: 5px 7px;
+  }
+  .pages span:not(.drag-tip) {
+    min-width: 64px;
+  }
+  .note .fill:before {
+    top: -3px;
+    height: 6px;
+    width: 6px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open],
+  .song,
+  .fall-field,
+  .staff {
+    animation: arrive 0.22s ease-out;
+  }
+  dialog[open]::backdrop {
+    animation: fade-in 0.18s ease-out;
+  }
+  .note.current strong,
+  .note.current kbd {
+    animation: mark-beat 0.17s ease-out;
+  }
+  .play,
+  .icon,
+  .modes button,
+  .views button,
+  .launch,
+  .primary {
+    transition:
+      background-color 0.15s,
+      color 0.15s,
+      transform 0.18s;
+  }
+  :is(.play, .launch, .icon, .primary):hover:not(:disabled) {
+    scale: 1.04;
+  }
+  :is(.play, .launch, .icon, .primary, .modes button, .views button):active:not(:disabled) {
+    scale: 0.96;
+  }
+  .key {
+    transition:
+      transform 0.13s cubic-bezier(0.25, 0.75, 0.45, 1.5),
+      background-color 0.09s,
+      color 0.07s;
+  }
+  .key.held,
+  .key.target:not(.held) {
+    transform: scaleY(0.985);
+    transform-origin: top;
+    transition-duration: 45ms;
+  }
+  .key.held span {
+    animation: mark-beat 0.13s ease-out;
+  }
+  .key.held:after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    width: 100%;
+    height: 40%;
+    pointer-events: none;
+    background: linear-gradient(transparent, #c2ffed80);
+    animation: ring-out 0.48s ease-out both;
+  }
+  .options button.pulse svg {
+    animation: tick 0.15s ease-out;
+  }
+  .tone-state.loading i {
+    animation: breathe 0.9s infinite alternate;
+  }
+  .connection.connecting svg {
+    animation: turn 1s linear infinite;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *:before,
+  *:after {
+    transition: none !important;
+    animation: none !important;
+  }
+  .note:not(.current):hover {
+    transform: none;
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0.3;
+    transform: translateY(6px);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes mark-beat {
+  from {
+    transform: translateY(2px) scale(0.88);
+  }
+  65% {
+    transform: translateY(-1px) scale(1.05);
+  }
+}
+@keyframes ring-out {
+  from {
+    transform: translateY(60%);
+    opacity: 0.9;
+  }
+  to {
+    transform: translateY(-85%);
+    opacity: 0;
+  }
+}
+@keyframes breathe {
+  from {
+    opacity: 0.25;
+  }
+}
+@keyframes tick {
+  from {
+    transform: rotate(-15deg);
+  }
+  to {
+    transform: rotate(12deg);
+  }
+}
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}

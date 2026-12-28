@@ -1,0 +1,218 @@
+dialog {
+  --panel-pad: clamp(16px, 4.5vw, 26px);
+  --field-size: clamp(122px, 35vw, 166px);
+  width: min(464px, 94vw);
+  padding: 0;
+  max-width: calc(100vw - 20px);
+  max-height: calc(100vh - 28px);
+  max-height: calc(100dvh - 28px);
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow:
+    0 22px 80px #0e2d2938,
+    0 4px 14px #0e2d290d;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+dialog::backdrop {
+  background: #102d2b59;
+  backdrop-filter: blur(6px);
+}
+:root[data-theme='dark'] dialog {
+  color-scheme: dark;
+  box-shadow: 0 24px 84px #0008;
+}
+:root[data-theme='dark'] dialog::backdrop {
+  background: #020c11a6;
+}
+.dialog-inner {
+  padding: 0 var(--panel-pad) var(--panel-pad);
+}
+.dialog-inner > .bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  flex: none;
+  margin: 0 0 16px;
+  padding: 16px 0 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+.dialog-inner h2 {
+  gap: 11px;
+  font-size: 19px;
+  letter-spacing: 0.01em;
+}
+.dialog-inner h2 svg {
+  width: 36px;
+  height: 36px;
+  padding: 8px;
+  border-radius: 11px;
+  background: var(--tint);
+  color: var(--deep);
+}
+.dialog-inner .bar .icon {
+  width: 42px;
+  height: 42px;
+  margin-right: -8px;
+  border-radius: 50%;
+  color: var(--subtle);
+}
+.dialog-inner .bar .icon:hover:not(:disabled),
+.dialog-inner .actions button:not(.primary):hover {
+  color: var(--deep);
+  background: var(--tint);
+}
+.dialog-inner p {
+  color: var(--subtle);
+  line-height: 1.8;
+  text-wrap: pretty;
+}
+.dialog-inner select {
+  appearance: none;
+  height: 42px;
+  min-width: 0;
+  padding: 0 32px 0 13px;
+  color: var(--ink);
+  background-color: var(--soft);
+  background-image:
+    linear-gradient(45deg, transparent 48%, var(--subtle) 50%),
+    linear-gradient(135deg, var(--subtle) 50%, transparent 52%);
+  background-position:
+    right 18px center,
+    right 13px center;
+  background-repeat: no-repeat;
+  background-size: 5px 5px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+.dialog-inner select:hover {
+  border-color: var(--green);
+}
+.dialog-inner .primary,
+.dialog-inner .actions button {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.dialog-inner .primary {
+  background: var(--deep);
+  color: var(--paper);
+  box-shadow: none;
+}
+.dialog-inner .primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--deep), var(--ink) 14%);
+  color: var(--paper);
+  scale: 1;
+}
+
+.dialog-inner .setting {
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 52px;
+  margin: 0 0 6px;
+  font-weight: 550;
+}
+.dialog-inner .setting select {
+  width: var(--field-size);
+  font-weight: 450;
+}
+/* The range has a full-height hit area around its five-pixel track. */
+.dialog-inner .room-setting input[type='range'] {
+  flex: 0 0 var(--field-size);
+  height: 42px;
+  background-size: 100% 5px;
+  background-position: center;
+  background-repeat: no-repeat;
+  touch-action: pan-y;
+}
+.dialog-inner .room-setting input::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--paper);
+  box-shadow: 0 1px 4px #082a2844;
+}
+.dialog-inner > p {
+  font-size: 13px;
+  margin: 10px 0 20px;
+}
+.dialog-inner > .credits {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+  margin: 2px 0 14px;
+  font-size: 12px;
+  line-height: 1.65;
+}
+.dialog-inner .credits a {
+  text-underline-offset: 3px;
+}
+.dialog-inner .loop-range {
+  display: flex;
+  gap: 16px;
+  padding-block: 4px 6px;
+}
+.dialog-inner .loop-range label {
+  flex: 1;
+  min-width: 0;
+  font-weight: 550;
+}
+.dialog-inner .loop-range select {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  font-size: 16px;
+  font-weight: 550;
+}
+.dialog-inner .actions {
+  gap: 12px;
+}
+.dialog-inner .actions button:not(.primary) {
+  background: var(--soft);
+  border: 1px solid var(--line);
+}
+dialog:has(.guide) {
+  width: min(560px, 94vw);
+}
+.dialog-inner .guide h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+}
+.dialog-inner .guide h3:not(:first-child) {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.dialog-inner .guide svg {
+  width: 18px;
+  color: var(--deep);
+}
+.dialog-inner .guide p {
+  margin: 6px 0 0 28px;
+}
+@media (max-width: 460px), (max-height: 460px) {
+  dialog {
+    border-radius: 18px;
+  }
+  .dialog-inner > .bar {
+    padding-block: 9px;
+    margin-bottom: 12px;
+  }
+  .dialog-inner .guide p {
+    margin-left: 0;
+  }
+  .dialog-inner select {
+    padding-inline-start: 9px;
+  }
+}
+@media (forced-colors: active) {
+  .dialog-inner select {
+    appearance: auto;
+  }
+}

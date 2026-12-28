@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import type { Song } from '../src/music'
+import { Timeline } from '../src/timeline'
+
+function fixture(): Timeline {
+  const song: Song = {
+    title: '时值测试',
+    bpm: 120,
+    timeSignature: [4, 4],
+    notes: [
+      { pitch: 60, jianpu: '1', key: 'A', startBeat: 0, durationBeat: 0.5, isRest: false },
+      { pitch: -1, jianpu: '0', key: '', startBeat: 0.5, durationBeat: 1, isRest: true },
+      { pitch: 60, jianpu: '1', key: 'A', startBeat: 1.5, durationBeat: 2.5, isRest: false },
+      { pitch: 62, jianpu: '2', key: 'S', startBeat: 4, durationBeat: 4, isRest: false },
+      { pitch: -1, jianpu: '0', key: '', startBeat: 8, durationBeat: 2, isRest: true },
+    ],
+  }
+  return new Timeline(song)
+}
+
+test('tempo changes and pauses preserve fractional note and rest progress', () => {
+  const time = fixture()
+  assert.equal(time.totalBeats, 10)
+  assert.equal(time.totalMeasures, 3)
+  time.play()
+  time.advance(0.125)
+  assert.equal(time.progress, 0.5)
+  time.pause()
+  time.advance(2)
+  assert.equal(time.beat, 0.25)
+  time.speed = 0.5
+  time.play()
+  time.advance(0.75)
+  assert.equal(time.index, 1)
+  assert.equal(time.progress, 0.5)
+  time.advance(20)
+  assert.equal(time.ended, true)
+  assert.equal(time.playing, false)
+  assert.equal(time.index, 4)
+  assert.equal(time.progress, 1)
+  time.play()
+  assert.equal(time.beat, 0)
+  assert.equal(time.index, 0)
+})
+
+test('wait requires a new attack at each pitched event and automatically plays rests', () => {
+  const time = fixture()
+  time.setMode('wait')
+  assert.equal(time.hit(60), false)
+  time.play()
+  assert.equal(time.hit(72), false)
+  time.advance(1)
+  assert.equal(time.beat, 0)
+  time.strict = false
+  assert.equal(time.hit(72), true)
+  assert.equal(time.hit(60), false)
+  time.advance(0.25)
+  assert.equal(time.waiting, false)
+  assert.equal(time.hit(60), false)
+  time.advance(3)
+  assert.equal(time.waiting, true)
+  assert.equal(time.beat, 1.5)
+  assert.equal(time.hit(48), true)
+  time.advance(0.5)
+  time.pause()
+  time.play()
+  assert.equal(time.waiting, false)
+  time.advance(1)
+  assert.equal(time.beat, 4)
+  assert.equal(time.waiting, true)
+})
+
+test('loop endpoints include the full B measure and require a fresh hit after wrapping', () => {
+  const time = fixture()
+  time.setLoop([2, 2])
+  time.play()
+  time.advance(4.125)
+  assert.equal(time.beat, 4.25)
+  time.setMode('wait')
+  time.play()
+  assert.equal(time.hit(62), true)
+  time.advance(2.5)
+  assert.equal(time.beat, 4)
+  assert.equal(time.waiting, true)
+  time.setLoop([3, 3])
+  time.advance(100.25)
+  assert.equal(time.beat, 8.5)
+  time.setLoop(null)
+  time.advance(1)
+  assert.equal(time.ended, true)
+})
+
+test('free play does not advance and seek clears wait acceptance', () => {
+  const time = fixture()
+  time.setMode('free')
+  time.play()
+  time.advance(3)
+  assert.equal(time.playing, false)
+  assert.equal(time.beat, 0)
+  time.setMode('wait')
+  time.play()
+  time.hit(60)
+  time.seek(4)
+  assert.equal(time.waiting, true)
+  assert.equal(time.index, 3)
+  time.seek(0.75)
+  assert.equal(time.waiting, false)
+  assert.equal(time.progress, 0.25)
+})
