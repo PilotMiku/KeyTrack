@@ -1,4 +1,9 @@
+import { farewell } from './ballads'
 import { classics } from './classics'
+import { miniatures } from './miniatures'
+import { originals } from './originals'
+import { pianoClassics } from './piano-classics'
+import { scottish } from './scottish'
 import { studies } from './studies'
 export type ScoreNote = {
   pitch: number
@@ -14,7 +19,9 @@ export type Song = {
   bpm: number
   timeSignature: [number, number]
   notes: ScoreNote[]
-  category?: '经典' | '练习'
+  category?: '流行' | '纯音乐' | '经典' | '练习' | '我的'
+  scene?: 'moonlight' | 'autumn' | 'meadow'
+  genre?: '流行' | '纯音乐'
   focus?: string
   level?: '入门' | '进阶'
   keyName?: string
@@ -52,7 +59,7 @@ export function defineSong(
   title: string,
   bpm: number,
   timeSignature: [number, 4],
-  bars: string[],
+  bars: readonly string[],
 ): Song {
   if (
     !Number.isFinite(bpm) ||
@@ -67,7 +74,7 @@ export function defineSong(
   for (const [i, bar] of bars.entries()) {
     for (const token of bar.trim().split(/\s+/)) {
       const match = /^(♯?[1-7]|0)([+-]?)(?::(\d+(?:\.\d+)?))?$/.exec(token)
-      if (!match) throw new Error('无法识别简谱 ' + token)
+      if (!match) throw new Error('第 ' + (i + 1) + ' 小节无法识别「' + token.slice(0, 15) + '」')
       const [, degree, register, length] = match
       const durationBeat = Number(length ?? 1)
       const isRest = degree === '0'
@@ -77,10 +84,11 @@ export function defineSong(
       if (
         (!isRest && !degrees.includes(degree)) ||
         (isRest && register) ||
+        !Number.isFinite(durationBeat) ||
         durationBeat < 0.5 ||
         durationBeat % 0.5
       )
-        throw new Error('音符或时值无效 ' + token)
+        throw new Error('第 ' + (i + 1) + ' 小节的音符或时值无效「' + token.slice(0, 15) + '」')
       notes.push({
         pitch,
         jianpu: midiToJianpu(pitch),
@@ -92,7 +100,15 @@ export function defineSong(
       startBeat += durationBeat
     }
     if (startBeat !== (i + 1) * timeSignature[0])
-      throw new Error(title + ' 第 ' + (i + 1) + ' 小节拍数不符')
+      throw new Error(
+        '第 ' +
+          (i + 1) +
+          ' 小节有 ' +
+          (startBeat - i * timeSignature[0]) +
+          ' 拍，应为 ' +
+          timeSignature[0] +
+          ' 拍',
+      )
   }
   return { title, bpm, timeSignature, notes }
 }
@@ -123,6 +139,28 @@ export const songs: Song[] = [
     72,
     [3, 4],
     ['5- 1 3', '2:2 7-', '1 3 6', '5:2 0', '4:1.5 3:0.5 2', '3 5- 1', '7- 2 5-', '1:3'],
+  ),
+  ...[farewell, scottish].map(
+    ({ title, bpm, beats, bars, ...meta }): Song => ({
+      ...defineSong(title, bpm, [beats, 4], bars),
+      ...meta,
+      category: '经典',
+      genre: '流行',
+    }),
+  ),
+  ...[...pianoClassics, ...miniatures].map(
+    ({ title, bpm, beats, bars, ...meta }): Song => ({
+      ...defineSong(title, bpm, [beats, 4], bars),
+      ...meta,
+      category: '经典',
+      genre: '纯音乐',
+    }),
+  ),
+  ...originals.map(
+    ({ title, bpm, beats, bars, ...meta }): Song => ({
+      ...defineSong(title, bpm, [beats, 4], bars),
+      ...meta,
+    }),
   ),
   ...classics.map(
     (args, i): Song => ({

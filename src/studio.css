@@ -96,6 +96,17 @@
   background: #4adcbc2e;
   color: #a2f8e8;
 }
+.song-title {
+  display: block;
+  max-width: min(50vw, 520px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (min-width: 761px) {
+  :is(.rolling, .focused) .song-title {
+    max-width: min(25vw, 340px);
+  }
+}
 .level {
   display: inline-flex;
   align-items: center;

@@ -10,6 +10,8 @@
 
 本地验证项目子路径时，运行 `npm run build -- --base=/KeyTrack/` 和 `npm run preview -- --base=/KeyTrack/`，然后打开预览地址下的 `/KeyTrack/`。
 
+[曲库选曲建议、导入简谱与 MIDI、查阅新增曲谱来源](REPERTOIRE.md)
+
 ## 启动和检查
 
 使用 Node.js 22.12+ 或 24，项目已提供 npm 锁文件。

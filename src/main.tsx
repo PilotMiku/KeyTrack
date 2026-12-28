@@ -171,7 +171,9 @@ function Player({ s, open, dark }: Props & Pick<Display, 'dark'>) {
         <div className="song" key={song.title}>
           <h1>
             <button onClick={() => open('library')} title="切换曲目">
-              {song.title}
+              <span className="song-title" title={song.title}>
+                {song.title}
+              </span>
               <ChevronDown size={21} />
             </button>
           </h1>
