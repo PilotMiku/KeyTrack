@@ -17,10 +17,24 @@ export function compactRange(song: Song) {
   return whitePitches.filter((p) => p + Number(hasBlack(p)) >= low && p <= high)
 }
 
-const grades = {
+export const grades = {
   perfect: 'Perfect',
   good: 'Good',
   miss: 'Miss',
+}
+
+export function Impact({ perfect }: { perfect: boolean }) {
+  return (
+    <>
+      <i className="ripple" />
+      <i className="particles" />
+      {perfect && (
+        <i className="perfect-burst">
+          <i className="perfect-star" />
+        </i>
+      )}
+    </>
+  )
 }
 
 function cue(s: PracticeSession) {
@@ -141,7 +155,11 @@ export function Roll({ s, compact }: Props & { compact: number[] }) {
     Math.max(beat, s.challenge ? s.runStart : 0),
     origin + windowBeats + 1,
   ).filter((note) => !s.challenge || note.startBeat >= s.runStart)
-  const hit = s.feedback
+  const hit = line.playing ? s.feedback : undefined
+  // Float toward open space, keeping clear of the next key on narrow screens.
+  const next = hit && notes.find((n) => !n.isRest && n.startBeat > hit.startBeat)
+  const position = hit ? compact.filter((pitch) => pitch < hit.midi).length / compact.length : 0
+  const labelLeft = position > 0.7 || (position > 0.23 && hit && next && next.pitch > hit.midi)
   const lanes = whitePitches.map((pitch) => {
     const contains = (midi: number) => midi === pitch || (hasBlack(pitch) && midi === pitch + 1)
     const lane = notes.filter((n) => contains(n.pitch))
@@ -157,23 +175,38 @@ export function Roll({ s, compact }: Props & { compact: number[] }) {
     const midi = impact?.midi ?? active?.pitch
     const kind = impact?.kind ?? (active && s.judge.status(active.startBeat))
     const start = impact?.startBeat ?? active?.startBeat
-    return { pitch, lane, outer, wrong, midi, kind, start }
+    return { pitch, lane, outer, wrong, midi, kind, start, impact }
   })
   return (
     <div className="fall-field" aria-label="下落音轨">
-      {lanes.map(({ pitch, outer, wrong, midi, kind, start }) => (
+      {lanes.map(({ pitch, outer, wrong, midi, kind, start, impact }) => (
         <div
           key={pitch}
           className={['lane', outer, pitch % 12 === 0 ? 'octave' : '', wrong ? 'error' : ''].join(' ')}
         >
+          {impact?.kind === 'perfect' && (
+            <b
+              key={'label-' + start}
+              className={[
+                'perfect-label',
+                labelLeft ? 'left' : '',
+                midi !== pitch ? 'sharp' : '',
+              ].join(' ')}
+              aria-hidden="true"
+            >
+              Perfect
+            </b>
+          )}
           {line.playing && midi !== undefined && (
             <i
               key={start}
               className={['spark', kind, midi !== pitch ? 'sharp' : ''].join(' ')}
               aria-hidden="true"
             >
-              <i className="ripple" />
-              <i className="particles" />
+              {/* A sustained note keeps its glow. Only the original attack emits particles. */}
+              {(impact || !s.challenge) && (
+                <Impact perfect={impact?.kind === 'perfect'} />
+              )}
             </i>
           )}
         </div>

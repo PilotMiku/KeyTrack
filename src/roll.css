@@ -262,6 +262,11 @@ main.rolling {
   background: linear-gradient(var(--light), white);
   box-shadow: 0 0 15px var(--impact, var(--base));
 }
+.fall-note.perfect {
+  background: linear-gradient(#ffc96e73, #ffc96e30);
+  border-color: #ffedbfab;
+  color: #fff7d1;
+}
 .fall-note.miss {
   background: #965c65;
   color: white;
@@ -270,13 +275,13 @@ main.rolling {
 .lane.error {
   background: linear-gradient(transparent 40%, #ff806c70);
 }
-.fall-field .perfect {
+:is(.fall-field, .lesson-field) .perfect {
   --impact: #ffe3a0;
 }
-.fall-field .good {
+:is(.fall-field, .lesson-field) .good {
   --impact: #92daff;
 }
-.fall-field .miss {
+:is(.fall-field, .lesson-field) .miss {
   --impact: #ffaca0;
 }
 .spark {
@@ -307,6 +312,122 @@ main.rolling {
 }
 .spark.miss > i {
   display: none;
+}
+/* The caption paints below the moving notes. Only the small flash at the key
+   and the particles paint above them. */
+.perfect-label {
+  position: absolute;
+  left: calc(100% + 8px);
+  bottom: 18px;
+  color: #fff3ae;
+  font-size: clamp(14px, 1.6vw, 20px);
+  font-weight: 800;
+  letter-spacing: 0.015em;
+  text-shadow: 0 1px 3px #402210, 0 0 11px #ffb02abf;
+  pointer-events: none;
+  animation: perfect-rise 0.54s ease-out both;
+}
+.perfect-label.sharp {
+  left: calc(130% + 8px);
+}
+.perfect-label.left {
+  left: auto;
+  right: calc(100% + 8px);
+}
+.perfect-label.left.sharp {
+  right: calc(30% + 8px);
+}
+.perfect-burst {
+  position: absolute;
+  width: clamp(96px, 14vw, 180px);
+  height: 32px;
+  left: 50%;
+  bottom: -12px;
+  translate: -50% 0;
+}
+.perfect-burst:before,
+.perfect-burst:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+.perfect-burst:before {
+  background:
+    radial-gradient(ellipse closest-side, white 6%, #ffdf7a 32%, transparent) center / 100% 10px no-repeat,
+    radial-gradient(ellipse closest-side, #fffccc, #ffb9478c 48%, transparent);
+  animation: perfect-wave 0.36s ease-out both;
+}
+.perfect-burst:after {
+  border: 1px solid #ffe9a7;
+  box-shadow: 0 0 6px #ffb73c;
+  animation: impact-ring 0.42s 65ms ease-out both;
+}
+.perfect-star {
+  position: absolute;
+  inset: auto 0 20px;
+  animation: perfect-shine 0.44s ease-out both;
+}
+.perfect-star:before,
+.perfect-star:after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -3px;
+  translate: -50% 0;
+  width: 32px;
+  height: 44px;
+  background: radial-gradient(white 12%, #ffda61 74%);
+  clip-path: polygon(50% 0, 60% 39%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 39%);
+}
+.perfect-star:after {
+  left: 66%;
+  bottom: 25px;
+  width: 13px;
+  height: 18px;
+}
+@keyframes perfect-wave {
+  from {
+    transform: scaleX(0.15);
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    transform: scaleX(1.35);
+    opacity: 0;
+  }
+}
+@keyframes perfect-shine {
+  from {
+    transform: scale(0.2) rotate(-25deg);
+  }
+  28% {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(-24px) scale(0.4) rotate(20deg);
+    opacity: 0;
+  }
+}
+@keyframes perfect-rise {
+  from {
+    transform: scale(0.65);
+    opacity: 0;
+  }
+  24% {
+    transform: translateY(-11px) scale(1.08);
+    opacity: 1;
+  }
+  68% {
+    transform: translateY(-18px);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(-31px);
+    opacity: 0;
+  }
 }
 .ripple {
   position: absolute;
@@ -637,7 +758,8 @@ main.rolling {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .spark > i {
+  .spark > i,
+  .perfect-label {
     display: none;
   }
   .count-in {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { Check, FilePlus2, Search, Trash2, X } from 'lucide-react'
 import { sceneBackground, songArt } from './art'
 import { songs, type Song } from './music'
@@ -12,10 +12,13 @@ const normalize = (text: string) => text.normalize('NFKC').toLowerCase().replace
 
 export function Library({ s, close }: { s: PracticeSession; close: () => void }) {
   const [query, setQuery] = useState('')
-  const [category, setCategory] = useState('全部')
+  const [categoryIndex, setCategoryIndex] = useState(0)
+  const category = categories[categoryIndex]
   const [level, setLevel] = useState('')
   const [personal, setPersonal] = useState(personalSongs)
-  const [importing, setImporting] = useState(false)
+  const [screen, setScreen] = useState<'browse' | 'import' | 'return'>('browse')
+  const savedScroll = useRef(0)
+  const importButton = useRef<HTMLButtonElement>(null)
   const [removing, setRemoving] = useState<Song>()
   const [error, setError] = useState('')
   const search = useRef<HTMLInputElement>(null)
@@ -36,13 +39,25 @@ export function Library({ s, close }: { s: PracticeSession; close: () => void })
     setError('')
   }, [query, category, level])
 
+  useLayoutEffect(() => {
+    if (screen !== 'return') return
+    if (list.current) list.current.scrollTop = savedScroll.current
+    importButton.current?.focus({ preventScroll: true })
+  }, [screen])
+
   useEffect(() => {
+    if (screen !== 'browse') return
     // Wait until the parent dialog is visible before measuring the selected row.
     const frame = requestAnimationFrame(() => {
       list.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' })
     })
     return () => cancelAnimationFrame(frame)
-  }, [importing])
+  }, [screen])
+
+  function openImport() {
+    savedScroll.current = list.current?.scrollTop ?? 0
+    setScreen('import')
+  }
 
   function choose(song: Song) {
     s.selectSong(song)
@@ -60,17 +75,17 @@ export function Library({ s, close }: { s: PracticeSession; close: () => void })
     }
   }
 
-  if (importing)
+  if (screen === 'import')
     return (
       <ScoreImport
         initialTitle={matches.length ? '' : query.trim().slice(0, 48)}
-        back={() => setImporting(false)}
+        back={() => setScreen('return')}
         choose={choose}
       />
     )
 
   return (
-    <div className="song-library">
+    <div className="song-library" data-screen={screen}>
       <div className="library-row">
         <div className="library-search">
           <Search size={17} />
@@ -100,14 +115,20 @@ export function Library({ s, close }: { s: PracticeSession; close: () => void })
           <option>进阶</option>
         </select>
       </div>
-      <div className="library-filters" role="group" aria-label="曲目分类">
-        {categories.map((name) => (
-          <button key={name} aria-pressed={category === name} onClick={() => setCategory(name)}>
+      <div
+        className="library-filters"
+        role="group"
+        aria-label="曲目分类"
+        style={{ '--count': categories.length, '--index': categoryIndex } as CSSProperties}
+      >
+        {categories.map((name, index) => (
+          <button key={name} aria-pressed={category === name} onClick={() => setCategoryIndex(index)}>
             {name}
           </button>
         ))}
       </div>
-      <div className="library-list" ref={list}>
+      {/* Replay the list entrance on filter changes, never on search keystrokes. */}
+      <div className="library-list" ref={list} key={category + level}>
         {matches.map((song) => {
           const selected = s.line.song.title === song.title
           return (
@@ -153,7 +174,7 @@ export function Library({ s, close }: { s: PracticeSession; close: () => void })
             <button
               onClick={() => {
                 setQuery('')
-                setCategory('全部')
+                setCategoryIndex(0)
                 setLevel('')
               }}
             >
@@ -174,7 +195,7 @@ export function Library({ s, close }: { s: PracticeSession; close: () => void })
         ) : (
           <>
             <span>简谱文本或 MIDI 文件</span>
-            <button className="add-score" onClick={() => setImporting(true)}>
+            <button className="add-score" ref={importButton} onClick={openImport}>
               <FilePlus2 size={17} />
               导入曲谱
             </button>

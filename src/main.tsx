@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import {
   Settings,
   CircleHelp,
+  GraduationCap,
   RefreshCw,
   X,
   LibraryBig,
@@ -31,14 +32,18 @@ import {
 import { sceneBackground, songArt } from './art'
 import { PracticeSession } from './session'
 import { Library } from './library'
+import { Tutorial, tutorialSeen, markTutorialSeen } from './tutorial'
+import { useRoomTransitions } from './room-transitions'
 import { Score, VirtualPiano, Range, SeekBar } from './instruments'
 import './styles.css'
 import './roll.css'
 import './motion.css'
 import './panels.css'
 import './studio.css'
+import './tutorial.css'
+import './transitions.css'
 
-type Panel = 'settings' | 'library' | 'help' | 'loop' | null
+type Panel = 'settings' | 'library' | 'help' | 'loop' | 'tutorial' | null
 type Props = { s: PracticeSession; open: (panel: Panel) => void }
 type Display = {
   dark: boolean
@@ -54,7 +59,15 @@ const stateLabels = {
   error: '连接失败',
   connected: '已连接',
 }
-function Header({ s, open, dark, focused, toggleDark, toggleFocus }: Props & Display) {
+function Header({
+  s,
+  open,
+  dark,
+  focused,
+  toggleDark,
+  toggleFocus,
+  beginner,
+}: Props & Display & { beginner: boolean }) {
   const [hint, setHint] = useState('')
   const { state, names } = s.midi.status
   const connection = 'MIDI ' + stateLabels[state]
@@ -90,6 +103,15 @@ function Header({ s, open, dark, focused, toggleDark, toggleFocus }: Props & Dis
             <LibraryBig size={17} />
             曲库
           </button>
+          <button
+            className={'tutorial-entry' + (beginner ? ' fresh' : '')}
+            aria-label="新手教程"
+            title="新手教程"
+            onClick={() => open('tutorial')}
+          >
+            <GraduationCap size={18} />
+            <b>新手</b>教程
+          </button>
         </nav>
         <div className="utilities">
           <button
@@ -101,7 +123,7 @@ function Header({ s, open, dark, focused, toggleDark, toggleFocus }: Props & Dis
           >
             <i />
             <span>
-              {connection}
+              MIDI<span className="connection-state"> {stateLabels[state]}</span>
               <span className="devices">{devices}</span>
             </span>
             <RefreshCw size={15} />
@@ -272,6 +294,7 @@ function Player({ s, open, dark }: Props & Pick<Display, 'dark'>) {
 }
 
 const panels = {
+  tutorial: ['新手教程', GraduationCap],
   settings: ['练习设置', Settings],
   library: ['曲库', ListMusic],
   help: ['使用帮助', CircleHelp],
@@ -290,23 +313,46 @@ function Modal({
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const [name, Icon] = panels[panel]
+  function dismiss() {
+    const dialog = ref.current!
+    if (!dialog.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return close()
+    if (dialog.inert) return
+    dialog.inert = true
+    const exit = dialog.animate(
+      [
+        { opacity: 1, translate: '0 0' },
+        { opacity: 0, translate: '0 10px' },
+      ],
+      { duration: 140, easing: 'ease-in', fill: 'forwards' },
+    )
+    exit.onfinish = close
+  }
   useEffect(() => {
     const dialog = ref.current!
-    if (s.challenge && s.line.playing) s.pause()
+    const lesson = panel === 'tutorial'
+    const resume = lesson && !s.challenge && s.line.playing
+    const restoreClick = lesson && s.line.mode === 'free' && s.metronome
+    if ((s.challenge || lesson) && s.line.playing) s.pause()
+    if (restoreClick) s.toggleMetronome()
     s.keyboard.stop()
     dialog.showModal()
     return () => {
       dialog.close()
       s.keyboard.start()
+      if (resume && !document.hidden) s.toggle()
+      if (restoreClick && !document.hidden) s.toggleMetronome()
     }
-  }, [s])
+  }, [s, panel])
   return (
     <dialog
       ref={ref}
       aria-label={name}
-      onCancel={close}
+      onCancel={(e) => {
+        e.preventDefault()
+        dismiss()
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) close()
+        if (e.target === e.currentTarget) dismiss()
       }}
     >
       <div className="dialog-inner">
@@ -315,7 +361,7 @@ function Modal({
             <Icon />
             {name}
           </h2>
-          <button className="icon" title="关闭" onClick={close}>
+          <button className="icon" title="关闭" onClick={dismiss}>
             <X />
           </button>
         </div>
@@ -395,9 +441,18 @@ function App() {
   const [s] = useState(() => new PracticeSession())
   useSyncExternalStore(s.subscribe, s.snapshot)
   useEffect(s.mount, [s])
-  const [panel, open] = useState<Panel>(null)
+  const [panel, setPanel] = useState<Panel>(null)
+  const [beginner, setBeginner] = useState(() => !tutorialSeen())
+  function open(next: Panel) {
+    if (next === 'tutorial') {
+      markTutorialSeen()
+      setBeginner(false)
+    }
+    setPanel(next)
+  }
   const [focused, setFocused] = useState(false)
   const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark')
+  const room = useRoomTransitions(s, focused)
   useEffect(() => {
     const root = document.documentElement
     root.dataset.theme = dark ? 'dark' : 'light'
@@ -422,19 +477,24 @@ function App() {
     <>
       <Header
         s={s}
+        beginner={beginner}
         open={open}
         dark={dark}
         focused={focused}
         toggleDark={() => setDark(!dark)}
         toggleFocus={() => setFocused(!focused)}
       />
-      <main className={'wrap' + (s.falling ? ' rolling' : '') + (focused ? ' focused' : '')}>
+      <main
+        ref={room}
+        className={'wrap' + (s.falling ? ' rolling' : '') + (focused ? ' focused' : '')}
+      >
         <Player s={s} open={open} dark={dark} />
         {!s.falling && <Score s={s} />}
         <VirtualPiano s={s} />
       </main>
       {panel && (
-        <Modal panel={panel} close={close} s={s}>
+        <Modal panel={panel} key={panel} close={close} s={s}>
+          {panel === 'tutorial' && <Tutorial s={s} close={close} />}
           {panel === 'library' && <Library s={s} close={close} />}
           {panel === 'loop' && <Loop s={s} close={close} />}
           {panel === 'settings' && (
@@ -505,50 +565,58 @@ function App() {
             </>
           )}
           {panel === 'help' && (
-            <div className="guide">
-              <h3>
-                <Keyboard />
-                弹奏与看谱
-              </h3>
-              <p>
-                中音区用 A S D F G H J，低音区用 Z X C V B N M，高音区用 Q W E R T Y U。按住 Shift
-                加左侧白键可弹黑键。空格键播放或暂停。
-              </p>
-              <p>
-                上点代表高八度，下点代表低八度。色块越宽，按键越久。0
-                表示休止。点击音符可跳转到该拍，左右拖动横向谱可调整播放进度。
-              </p>
-              <p>
-                悬停或拖动播放条可预览小节和拍位。顶部的月亮或太阳图标切换日夜主题。点击专注按钮放大曲谱和琴键，按
-                Esc 可退出。
-              </p>
-              <h3>
-                <TimerReset />
-                等待跟弹
-              </h3>
-              <p>
-                选择等待跟弹后，按对当前亮起的琴键，按住直到进度条走完。提前松开仍会前进。跟弹时节拍器随谱面停走。
-              </p>
-              <h3>
-                <Gamepad2 />
-                下落挑战
-              </h3>
-              <p>
-                按空格或点开始，预备两拍。音符下沿到亮线时按键，色块长度提示时值，虚线区间休止。只看落键时间，松键不扣分。
-              </p>
-              <p>
-                提前或延后 80 毫秒以内为 Perfect（100 分），超过 80 毫秒、在 160 毫秒以内为 Good（65 分）。
-                按错可以补按，超过时限仍未按对才算 Miss 并中断连击。跳转或更改循环会重新计分。
-              </p>
-              <h3>
-                <Piano />
-                连接 MIDI
-              </h3>
-              <p>
-                使用 Chrome 或 Edge 打开 HTTPS 或 localhost 页面。接好电钢琴，点击顶部 MIDI
-                按钮并允许访问。多台设备自动合并，支持延音踏板。未授权时请检查浏览器站点权限。
-              </p>
-            </div>
+            <>
+              <button className="open-tutorial" onClick={() => open('tutorial')}>
+                <GraduationCap size={20} />
+                打开新手教程
+                <ChevronDown size={16} />
+              </button>
+              <div className="guide">
+                <h3>
+                  <Keyboard />
+                  弹奏与看谱
+                </h3>
+                <p>
+                  中音区用 A S D F G H J，低音区用 Z X C V B N M，高音区用 Q W E R T Y U。按住 Shift
+                  加左侧白键可弹黑键。空格键播放或暂停。
+                </p>
+                <p>
+                  上点代表高八度，下点代表低八度。色块越宽，按键越久。0
+                  表示休止。点击音符可跳转到该拍，左右拖动横向谱可调整播放进度。
+                </p>
+                <p>
+                  悬停或拖动播放条可预览小节和拍位。顶部的月亮或太阳图标切换日夜主题。点击专注按钮放大曲谱和琴键，按
+                  Esc 可退出。
+                </p>
+                <h3>
+                  <TimerReset />
+                  等待跟弹
+                </h3>
+                <p>
+                  选择等待跟弹后，按对当前亮起的琴键，按住直到进度条走完。提前松开仍会前进。跟弹时节拍器随谱面停走。
+                </p>
+                <h3>
+                  <Gamepad2 />
+                  下落挑战
+                </h3>
+                <p>
+                  按空格或点开始，预备两拍。音符下沿到亮线时按键，色块长度提示时值，虚线区间休止。只看落键时间，松键不扣分。
+                </p>
+                <p>
+                  提前或延后 80 毫秒以内为 Perfect（100 分），超过 80 毫秒、在 160 毫秒以内为
+                  Good（65 分）。 按错可以补按，超过时限仍未按对才算 Miss
+                  并中断连击。跳转或更改循环会重新计分。
+                </p>
+                <h3>
+                  <Piano />
+                  连接 MIDI
+                </h3>
+                <p>
+                  使用 Chrome 或 Edge 打开 HTTPS 或 localhost 页面。接好电钢琴，点击顶部 MIDI
+                  按钮并允许访问。多台设备自动合并，支持延音踏板。未授权时请检查浏览器站点权限。
+                </p>
+              </div>
+            </>
           )}
         </Modal>
       )}

@@ -185,6 +185,11 @@ export function Score({ s }: Props) {
     null,
   )
   const suppress = useRef(false)
+  const transitions = useRef<Animation[]>([])
+  function stopTransition() {
+    for (const animation of transitions.current) animation.cancel()
+    transitions.current = []
+  }
   useEffect(() => {
     const motion = matchMedia('(prefers-reduced-motion: reduce)')
     const reduce = () => setReduced(motion.matches)
@@ -197,6 +202,7 @@ export function Score({ s }: Props) {
     }
   }, [])
   const { line, beatsPerBar: beats } = s
+  useLayoutEffect(() => stopTransition, [line, line.playing, reduced])
   const paged = reduced || line.mode === 'free'
   const windowAtBeat = () => scoreWindow(line.beat / beats, line.totalMeasures, capacity, paged)
   const { start, size, end } = windowAtBeat()
@@ -219,8 +225,36 @@ export function Score({ s }: Props) {
     }
     if (fill.current) fill.current.style.transform = 'translateX(' + (line.progress - 1) * 100 + '%)'
   })
+  // Only explicit navigation animates. Independent translate leaves the
+  // transport's per-frame transform intact and moves the cursor in sync.
+  function reveal(from: string) {
+    stopTransition()
+    if (reduced) return
+    for (const element of [strip.current, cursor.current]) {
+      if (!element?.animate) continue
+      transitions.current.push(
+        element.animate(
+          [
+            { translate: from, opacity: 0.45 },
+            { translate: '0 0', opacity: 1 },
+          ],
+          { duration: 200, easing: 'cubic-bezier(0.2, 0.8, 0.25, 1)' },
+        ),
+      )
+    }
+  }
+  function switchView(next: string) {
+    if (view === next) return
+    setView(next)
+    reveal(next === '简谱' ? '0 -6px' : '0 6px')
+  }
+  function turnPage(direction: -1 | 1) {
+    s.seek((page + size * direction) * beats)
+    reveal(direction * 22 + 'px 0')
+  }
   function begin(e: PointerEvent<HTMLDivElement>) {
     if (!e.isPrimary || e.button !== 0) return
+    stopTransition()
     suppress.current = false
     drag.current = {
       x: e.clientX,
@@ -275,7 +309,7 @@ export function Score({ s }: Props) {
         )}
         <div className="views">
           {['双视图', '简谱', '键盘谱'].map((v) => (
-            <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>
+            <button key={v} aria-pressed={view === v} onClick={() => switchView(v)}>
               {v}
             </button>
           ))}
@@ -374,17 +408,13 @@ export function Score({ s }: Props) {
             <MoveHorizontal size={15} />
             左右拖动调整进度
           </span>
-          <button title="上一页" disabled={!page} onClick={() => s.seek((page - size) * beats)}>
+          <button title="上一页" disabled={!page} onClick={() => turnPage(-1)}>
             <ChevronLeft size={17} />
           </button>
           <span>
             第 {s.measure} / {line.totalMeasures} 小节
           </span>
-          <button
-            title="下一页"
-            disabled={page + size >= line.totalMeasures}
-            onClick={() => s.seek((page + size) * beats)}
-          >
+          <button title="下一页" disabled={page + size >= line.totalMeasures} onClick={() => turnPage(1)}>
             <ChevronRight size={17} />
           </button>
         </div>

@@ -145,17 +145,10 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  dialog[open] {
-    animation: open-panel 0.2s cubic-bezier(0.2, 0.8, 0.25, 1);
-  }
   dialog[open]::backdrop {
     animation: fade-in 0.16s ease-out;
   }
-  .score-import,
-  .toast,
-  .song,
-  .fall-field,
-  .staff {
+  .toast {
     animation: arrive 0.22s ease-out;
   }
   .library-empty,
@@ -178,7 +171,7 @@
     animation: mark-beat 0.17s ease-out;
   }
   :is(.play, .icon, .add-score, .launch, .primary),
-  :is(.modes, .views, .options, .library-filters) button {
+  :is(.modes, .views, .options, .library-filters, .pages) button {
     transition:
       background-color 0.15s,
       color 0.15s,
@@ -190,9 +183,12 @@
     }
   }
   :is(.play, .icon, .add-score, .launch, .primary):active:not(:disabled),
-  :is(.modes, .views, .options, .library-filters) button:active:not(:disabled) {
+  :is(.modes, .views, .options, .library-filters, .pages) button:active:not(:disabled) {
     scale: 0.96;
     transition-duration: 65ms;
+  }
+  .views button[aria-pressed='true'] {
+    animation: select-view 0.18s ease-out;
   }
   .play svg,
   .volume svg,
@@ -253,6 +249,12 @@
     animation: turn 1s linear infinite;
   }
 }
+@keyframes select-view {
+  from {
+    transform: translateY(2px);
+    opacity: 0.6;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *:before,
@@ -262,12 +264,6 @@
   }
   .note:not(.current):hover {
     transform: none;
-  }
-}
-@keyframes open-panel {
-  from {
-    opacity: 0;
-    transform: translateY(9px) scale(0.985);
   }
 }
 @keyframes reveal-icon {

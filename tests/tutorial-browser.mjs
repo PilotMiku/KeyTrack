@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+import { createServer } from 'vite'
+
+const server = await createServer({ server: { host: '127.0.0.1', port: 0 } })
+await server.listen()
+let browser
+try {
+  browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || 'chrome' })
+  const page = await browser.newPage({ viewport: { width: 1280, height: 820 } })
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e))
+  page.setDefaultTimeout(5000)
+  const $ = (selector) => page.locator(selector)
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const start = Date.now()
+  await page.clock.install({ time: new Date(start) })
+  await page.goto(server.resolvedUrls.local[0])
+  await $('.tutorial-entry.fresh').waitFor()
+  await page.clock.pauseAt(new Date(start + 60000))
+  await page.screenshot({ path: 'test-results/tutorial-entry.png' })
+  await button('新手教程').click()
+  await $('.tutorial').waitFor()
+  await page.screenshot({ path: 'test-results/tutorial-start.png', animations: 'disabled' })
+  await button('播放这一小节').click()
+  assert.equal(await $('.lesson-bar .current kbd').textContent(), 'A')
+  await page.clock.runFor(720)
+  assert.equal(await $('.lesson-bar .current kbd').textContent(), 'D')
+  await page.clock.runFor(2100)
+  assert.equal(await $('.lesson-bar .done').count(), 3)
+  await button('下一步').click()
+  await page.keyboard.press('s')
+  assert.match(await $('.lesson-response').innerText(), /再试/)
+  await page.keyboard.press('a')
+  assert.equal(await $('.lesson-bar .current kbd').innerText(), 'D')
+  await button('D').click()
+  await page.keyboard.press('g')
+  assert.match(await $('.lesson-response').innerText(), /全部弹对了/)
+  await button('再弹一次').click()
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.screenshot({ path: 'test-results/tutorial-follow.png', animations: 'disabled' })
+  await button('下一步').click()
+  await button('开始试弹').click()
+  await page.clock.runFor(1200)
+  await page.screenshot({ path: 'test-results/tutorial-strike.png', animations: 'disabled' })
+  await page.clock.runFor(600)
+  await page.keyboard.press('a')
+  assert.equal(await $('.lesson-field [role=status]').innerText(), 'Perfect')
+  assert.equal(await $('.lesson-field .perfect-star').count(), 1)
+  await button('再试一次').click()
+  await page.clock.runFor(1680)
+  await $('.strike-key').click()
+  assert.equal(await $('.lesson-field [role=status]').innerText(), 'Good')
+  assert.equal(await $('.lesson-field .perfect-star').count(), 0)
+  await button('再试一次').click()
+  await page.clock.runFor(2000)
+  assert.equal(await $('.lesson-field [role=status]').innerText(), 'Miss')
+  await button('上一步').click()
+  await button('下一步').click()
+  await button('完成教程').click()
+  assert.equal(await $('.scrub input').inputValue(), '0')
+  assert.equal(await $('.key.held').count(), 0)
+  await page.reload()
+  await $('.tutorial-entry').waitFor()
+  assert.equal(await $('.tutorial-entry.fresh').count(), 0)
+  for (const width of [
+    320, 351, 375, 390, 401, 446, 480, 500, 550, 553, 680, 691, 760, 811, 1024, 1101, 1280,
+  ]) {
+    await page.setViewportSize({ width, height: 810 })
+    await page.clock.runFor(50)
+    assert.ok(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      'overflow at ' + width,
+    )
+    if ([320, 390, 446, 691].includes(width))
+      await page.screenshot({
+        path: 'test-results/tutorial-nav-' + width + '.png',
+        animations: 'disabled',
+      })
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await $('[title="使用帮助"]').click()
+  await button('打开新手教程').click()
+  await button('下一步').click()
+  assert.equal(await $('.lesson-body').evaluate((el) => el.getAnimations().length), 0)
+  await page.keyboard.press('Escape')
+  await $('dialog').waitFor({ state: 'hidden' })
+  await button('下落挑战').click()
+  await page.keyboard.press('Space')
+  await page.clock.runFor(1370)
+  await page.keyboard.press('a')
+  assert.equal(await $('.rhythm-score strong').innerText(), '100')
+  assert.ok(await $('.perfect-label').isHidden())
+  await button('新手教程').click()
+  await button('跳过教程').click()
+  assert.equal(await $('.rhythm-score strong').innerText(), '100')
+  assert.ok(await button('继续挑战').isVisible())
+  assert.deepEqual(errors, [])
+  console.log('PASS · 新手教程、试听、跟弹、三档试弹、重看、窄屏、减少动态、成绩隔离')
+} finally {
+  await browser?.close()
+  await server.close()
+}

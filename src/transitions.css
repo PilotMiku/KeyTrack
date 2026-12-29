@@ -1,0 +1,67 @@
+@media (prefers-reduced-motion: no-preference) {
+  header,
+  .card {
+    transition:
+      background-color 0.22s,
+      border-color 0.22s,
+      color 0.18s;
+  }
+  /* One moving background under the four equally sized mode buttons. */
+  .modes {
+    position: relative;
+    --inset: 4px;
+    --step: 0;
+  }
+  .modes:has(button:nth-child(2)[aria-pressed='true']) {
+    --step: 1;
+  }
+  .modes:has(button:nth-child(3)[aria-pressed='true']) {
+    --step: 2;
+  }
+  .modes:has(button:nth-child(4)[aria-pressed='true']) {
+    --step: 3;
+  }
+  .modes::before {
+    content: '';
+    position: absolute;
+    inset: var(--inset) auto var(--inset) var(--inset);
+    width: calc((100% - 2 * var(--inset) - 9px) / 4);
+    border-radius: 8px;
+    background: linear-gradient(155deg, #0aa489, var(--accent) 80%);
+    box-shadow:
+      0 3px 8px #00786438,
+      inset 0 1px #ffffff23;
+    transform: translateX(calc(var(--step) * (100% + 3px)));
+    transition: transform 0.24s cubic-bezier(0.2, 0.78, 0.25, 1);
+  }
+  .modes button[aria-pressed='true'],
+  .modes button[aria-pressed='true']:hover {
+    background: transparent;
+    box-shadow: none;
+  }
+  dialog[open] {
+    animation: panel-arrive 0.24s cubic-bezier(0.2, 0.8, 0.25, 1);
+  }
+  dialog[open][inert]::backdrop {
+    animation: veil-out 0.14s ease-in forwards;
+  }
+}
+@media (max-width: 690px) {
+  .modes {
+    --inset: 3px;
+  }
+}
+@keyframes panel-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.974);
+  }
+  72% {
+    transform: translateY(-1px) scale(1);
+  }
+}
+@keyframes veil-out {
+  to {
+    opacity: 0;
+  }
+}

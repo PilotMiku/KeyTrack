@@ -244,6 +244,7 @@ export class PracticeSession {
 
   pause() {
     this.line.pause()
+    this.feedback = undefined
     this.wrong = false
     this.syncDemo()
     this.publish()

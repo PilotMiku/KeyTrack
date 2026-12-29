@@ -66,7 +66,12 @@ dialog:has(.song-library, .score-import) {
   border-radius: 50%;
 }
 .library-filters {
-  gap: 2px;
+  --gap: 2px;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: repeat(var(--count), minmax(0, 1fr));
+  gap: var(--gap);
   margin: 12px 0;
   font-size: 13px;
   color: var(--subtle);
@@ -74,16 +79,24 @@ dialog:has(.song-library, .score-import) {
   border-radius: 11px;
   padding: 3px;
 }
+.library-filters:before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  grid-area: 1 / 1 / 2 / 2;
+  inset: 0;
+  border-radius: 9px;
+  background: var(--paper);
+  box-shadow: 0 1px 5px #0a35291c;
+  transform: translateX(calc(var(--index) * (100% + var(--gap))));
+}
 .library-filters button {
-  flex: 1;
   min-height: 35px;
   border-radius: 9px;
 }
 .library-filters [aria-pressed='true'] {
   color: var(--deep);
   font-weight: 650;
-  background: var(--paper);
-  box-shadow: 0 1px 5px #0a35291c;
 }
 .song-library .library-row select {
   background-color: var(--paper);
@@ -210,6 +223,33 @@ dialog:has(.song-library, .score-import) {
   }
   .library-list .choice:hover .library-icon {
     transform: scale(1.04);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .library-filters:before {
+    transition: transform 0.23s cubic-bezier(0.2, 0.8, 0.25, 1);
+  }
+  .library-list {
+    animation: reveal-list 0.18s ease-out;
+  }
+  .score-import,
+  .song-library[data-screen='return'] {
+    animation: library-page 0.22s cubic-bezier(0.2, 0.8, 0.25, 1);
+  }
+  .song-library[data-screen='return'] {
+    --enter-from: -12px;
+  }
+}
+@keyframes reveal-list {
+  from {
+    opacity: 0.4;
+    transform: translateY(7px);
+  }
+}
+@keyframes library-page {
+  from {
+    opacity: 0.35;
+    transform: translateX(var(--enter-from, 12px));
   }
 }
 
