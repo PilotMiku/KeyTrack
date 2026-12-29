@@ -108,3 +108,21 @@ test('free play does not advance and seek clears wait acceptance', () => {
   assert.equal(time.waiting, false)
   assert.equal(time.progress, 0.25)
 })
+
+test('a short last note still gets its full late window without advancing the playhead past the end', () => {
+  const song = fixture().song
+  const time = new Timeline({ ...song, bpm: 240, notes: song.notes.slice(0, 1) })
+  time.setMode('rhythm')
+  time.play()
+  time.advance(0.125, 160)
+  assert.equal(time.beat, time.totalBeats)
+  assert.equal(time.ended, false)
+  time.advance(0.035, 160)
+  assert.equal(time.continuousBeat, 0.64)
+  assert.equal(time.playing, true)
+  time.advance(0.001, 160)
+  assert.equal(time.ended, true)
+  assert.equal(time.playing, false)
+  time.play()
+  assert.equal(time.continuousBeat, 0)
+})

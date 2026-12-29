@@ -58,15 +58,28 @@ main.rolling {
   color: var(--subtle);
   font-size: 14px;
   font-weight: 500;
+  line-height: 20px;
 }
 .grade {
-  display: inline-block;
+  display: inline-flex;
+  gap: 8px;
   color: var(--deep);
   font-weight: 700;
-  animation: bump 0.2s ease-out;
+  font-size: 16px;
+  vertical-align: top;
 }
-.grade:is(.wrong, .short, .miss) {
-  color: #bd5127;
+.grade small {
+  color: var(--subtle);
+  font-weight: 500;
+}
+.grade.good {
+  color: #12649c;
+}
+[data-theme='dark'] .grade.good {
+  color: #91d6ff;
+}
+.grade.miss {
+  color: #b24832;
 }
 .combo,
 .rhythm-score {
@@ -108,6 +121,7 @@ main.rolling {
   color: #0c584e;
 }
 .rolling .pair,
+.fall-column,
 .lane {
   flex: 1;
   position: relative;
@@ -140,6 +154,14 @@ main.rolling {
   box-shadow:
     -1px 0 #ade5f322,
     1px 0 #e1ffff15;
+}
+.fall-scroll {
+  display: flex;
+  gap: 1px;
+  position: absolute;
+  inset: 0 1px;
+  pointer-events: none;
+  will-change: transform;
 }
 .beat-line {
   position: absolute;
@@ -236,51 +258,111 @@ main.rolling {
 .quick b {
   font-size: 14px;
 }
-.fall-note:is(.playing, .holding, .held) {
-  filter: brightness(1.15);
-  box-shadow: 0 0 16px var(--base);
+.fall-note:is(.playing, .perfect, .good) {
+  background: linear-gradient(var(--light), white);
+  box-shadow: 0 0 15px var(--impact, var(--base));
 }
-.fall-note:is(.short, .miss) {
+.fall-note.miss {
   background: #965c65;
   color: white;
   box-shadow: none;
 }
-.lane.lit {
-  background: linear-gradient(transparent 40%, #4dffd539);
-}
 .lane.error {
   background: linear-gradient(transparent 40%, #ff806c70);
 }
+.fall-field .perfect {
+  --impact: #ffe3a0;
+}
+.fall-field .good {
+  --impact: #92daff;
+}
+.fall-field .miss {
+  --impact: #ffaca0;
+}
 .spark {
+  --impact: #92ffeb;
   position: absolute;
   inset: auto 0 0 0;
   height: 4px;
-  background: white;
-  box-shadow: 0 0 12px 6px #abfff0;
+  background: var(--impact);
+  box-shadow: 0 0 12px 4px var(--impact);
+  color: var(--impact);
+  pointer-events: none;
   z-index: 1;
 }
-.spark:after {
+.spark.sharp {
+  width: 59%;
+  left: 71.5%;
+}
+.spark:before {
   content: '';
   position: absolute;
-  left: 50%;
-  bottom: 10px;
-  width: 3px;
-  height: 3px;
+  inset: auto 0 0;
+  height: 130px;
+  opacity: 0.36;
+  background: linear-gradient(transparent, currentColor);
+}
+.spark.miss:before {
+  height: 54px;
+}
+.spark.miss > i {
+  display: none;
+}
+.ripple {
+  position: absolute;
+  width: 170%;
+  left: -35%;
+  height: 36px;
+  bottom: -15px;
+  border: 1.5px solid;
+  box-shadow: 0 0 8px, inset 0 0 6px;
   border-radius: 50%;
+  animation: impact-ring 0.39s ease-out both;
+}
+.particles:before,
+.particles:after {
+  content: '';
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  background: white;
   box-shadow:
-    -12px 3px white,
-    7px -6px white,
-    13px 1px #84fff8,
-    -4px 8px #84fff8,
-    -17px -12px white;
-  animation: scatter 0.48s ease-out both;
+    -18px -10px,
+    15px 5px white,
+    7px -20px,
+    -6px 12px;
+  animation: scatter 0.5s cubic-bezier(0.15, 0.6, 0.35, 1) both;
+}
+.particles:after {
+  width: 2px;
+  height: 2px;
+  animation-delay: 60ms;
+  box-shadow:
+    -7px -25px,
+    10px 18px,
+    -22px 10px white,
+    19px -9px;
+}
+@keyframes impact-ring {
+  from {
+    transform: scale(0.2);
+  }
+  to {
+    transform: scale(1.4, 2.2);
+    opacity: 0;
+  }
 }
 @keyframes scatter {
   from {
-    transform: translateY(0) scale(0.6);
+    transform: translateY(0) scale(0.1) rotate(15deg);
+  }
+  40% {
+    opacity: 1;
   }
   to {
-    transform: translateY(-42px) scale(1.4);
+    transform: translateY(-56px) scale(1.6) rotate(45deg);
     opacity: 0;
   }
 }
@@ -341,8 +423,21 @@ main.rolling {
   justify-content: center;
   gap: 9px;
   flex-direction: column;
-  background: #102b3977;
+  background: #102b39bd;
   font-size: 14px;
+}
+.result-grades {
+  display: flex;
+  gap: clamp(12px, 4vw, 32px);
+}
+.result-grades span {
+  display: grid;
+  text-align: center;
+  gap: 3px;
+  color: var(--impact);
+}
+.result-grades b {
+  font-size: 18px;
 }
 .result-summary svg {
   color: #ffd787;
@@ -523,6 +618,17 @@ main.rolling {
   }
 }
 @media (max-width: 380px) {
+  /* Keep six score digits and a four-digit combo on the same line. */
+  .roll-header {
+    gap: 4px;
+    padding-inline: 8px;
+  }
+  .roll-header h2 {
+    font-size: 13px;
+  }
+  .roll-header strong {
+    font-size: 15px;
+  }
   .views button {
     padding: 0 5px;
   }
@@ -531,9 +637,19 @@ main.rolling {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .spark:after,
-  .grade,
+  .spark > i {
+    display: none;
+  }
   .count-in {
     animation: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .grade,
+  .combo strong {
+    animation: bump 0.16s ease-out;
+  }
+  .result-summary {
+    animation: fade-in 0.2s ease-out;
   }
 }

@@ -19,6 +19,7 @@ export class Timeline {
   loop: MeasureLoop | null = null
   private accepted = false
   private lap = 0
+  private tail: number | null = null
 
   constructor(song: Song) {
     this.song = song
@@ -29,7 +30,7 @@ export class Timeline {
   }
 
   get ended() {
-    return this.beat >= this.totalBeats
+    return this.beat >= this.totalBeats && this.tail === null
   }
 
   get progress() {
@@ -53,7 +54,7 @@ export class Timeline {
 
   // Consecutive passes over the same bar must be distinct judge events.
   get continuousBeat() {
-    return this.beat + this.lap * (this.end - this.start)
+    return this.beat + this.lap * (this.end - this.start) + (this.tail ?? 0)
   }
 
   setLoop(range: MeasureLoop | null) {
@@ -78,6 +79,7 @@ export class Timeline {
 
   seek(beat: number) {
     if (!Number.isFinite(beat)) return
+    this.tail = null
     this.lap = 0
     this.beat =
       this.loop && (beat < this.start || beat >= this.end)
@@ -106,7 +108,7 @@ export class Timeline {
     return this.accepted
   }
 
-  advance(seconds: number) {
+  advance(seconds: number, lastWindowMs = 0) {
     if (!this.playing || this.waiting) return
     let remaining = (seconds * this.song.bpm * this.speed) / 60
     if (!Number.isFinite(remaining) || remaining <= 0) return
@@ -139,6 +141,16 @@ export class Timeline {
         }
         wrapped = true
       } else {
+        // A very fast final eighth note can end before its late-hit window.
+        // Keep the scrubber at the end while the judge clock runs out.
+        const last = this.song.notes[this.index]
+        const extra = (this.tail ?? 0) + Math.max(0, remaining)
+        const windowBeats = (lastWindowMs * this.song.bpm * this.speed) / 60000
+        if (!last.isRest && last.durationBeat + extra <= windowBeats + EPSILON) {
+          this.tail = extra
+          return
+        }
+        this.tail = null
         this.pause()
         return
       }

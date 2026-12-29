@@ -41,6 +41,17 @@ try {
   const score = () => number('.rhythm-score strong')
   const first = $('.fall-note[data-beat="0"]')
   const space = () => page.keyboard.press('Space')
+  // The test clock ticks every 16 ms. Track a single element while the
+  // visible note window is replaced at a beat or measure boundary.
+  async function checkMotion(marker, axis, expectedStep) {
+    let previous = (await marker.boundingBox())[axis]
+    for (let i = 0; i < 10; i++) {
+      await page.clock.runFor(16)
+      const current = (await marker.boundingBox())[axis]
+      assert.ok(Math.abs(current - previous - expectedStep) < 0.1, 'continuous motion on ' + axis)
+      previous = current
+    }
+  }
 
   await button('下落挑战').click()
   await $('.connection').click()
@@ -63,13 +74,18 @@ try {
 
   const top = (await first.boundingBox()).y
   await space()
-  await page.clock.runFor(beat)
+  await page.clock.runFor(beat - 80)
+  const field = await $('.fall-field').boundingBox()
+  await checkMotion(first, 'y', (field.height * 16) / (6 * beat))
   assert.equal(await position(), 0)
   assert.ok((await first.boundingBox()).y > top, 'the first note falls during count-in')
-  await page.clock.runFor(beat + 25)
+  await page.clock.runFor(beat - 80 + 25)
   assert.equal(await page.evaluate(() => window.voices), 0, 'challenge must not play the melody')
   await page.keyboard.down('a')
   assert.equal(await combo(), 1)
+  assert.equal(await score(), 100)
+  assert.match(await $('.cue').innerText(), /Perfect/)
+  assert.equal(await $('.spark.perfect .ripple').count(), 1)
   await page.clock.runFor(beat)
   await page.keyboard.up('a')
   const second = $('.keys [data-pitch="64"]')
@@ -80,8 +96,11 @@ try {
   assert.equal(await combo(), 2)
   await page.clock.runFor(beat)
   await page.mouse.up()
-  assert.equal(await score(), 200, 'two on-time attacks with full holds')
-  await page.clock.runFor(beat)
+  assert.equal(await score(), 200, 'two on-time attacks')
+  await page.clock.runFor(180)
+  assert.equal(await $('.cue').innerText(), 'Miss')
+  assert.equal(await $('.spark.miss').count(), 1)
+  await page.clock.runFor(beat - 180)
   assert.ok((await position()) > 2.9, 'missing the third note must not stop playback')
   assert.equal(await combo(), 0)
 
@@ -102,6 +121,10 @@ try {
   if (await title('播放').isVisible()) await space()
   await page.clock.fastForward(beat * 51)
   await $('.result-summary').waitFor()
+  assert.equal(await $('.result-grades span').count(), 3)
+  assert.equal(await number('.result-grades .perfect b'), 0)
+  assert.equal(await number('.result-grades .good b'), 0)
+  assert.ok((await number('.result-grades .miss b')) > 0)
   await button('再来一次').click()
   assert.equal(await $('.result-summary').count(), 0)
   assert.equal(await score(), 0)
@@ -112,9 +135,20 @@ try {
   await page.clock.runFor(beat / 2)
   await page.screenshot({ path: 'test-results/rhythm-held.png' })
   await page.evaluate(() => window.midi(0x93, 60, 0))
-  assert.equal(await combo(), 0)
-  assert.equal(await score(), 80)
-  assert.match(await $('.cue').innerText(), /松早/)
+  assert.equal(await combo(), 1, 'early release retains credit')
+  assert.equal(await score(), 100)
+  assert.match(await $('.cue').innerText(), /Perfect/)
+  await page.clock.runFor(beat / 2 + 80)
+  await page.keyboard.press('s')
+  assert.equal(await combo(), 1, 'a stray press can be corrected')
+  await page.keyboard.press('d')
+  assert.equal(await score(), 165)
+  assert.equal(await combo(), 2)
+  assert.match(await $('.cue').innerText(), /Good.*晚/s)
+  assert.equal(await $('.spark.good .particles').count(), 1)
+  await page.clock.fastForward(beat * 51)
+  assert.equal(await number('.result-grades .perfect b'), 1)
+  assert.equal(await number('.result-grades .good b'), 1)
 
   await title('切换到横向谱').click()
   await $('.note.current').waitFor()
@@ -135,6 +169,16 @@ try {
   await page.keyboard.press('a')
   await page.clock.runFor(beat * 2)
   assert.equal(await position(), 1, 'wait mode stops at the next unplayed note')
+
+  await button('示范播放').click()
+  await title('下一页').click()
+  await space()
+  await page.clock.runFor(beat * 4 - 80)
+  const bar = $('.measure[data-bar="5"]')
+  const cursor = $('.score-cursor')
+  const anchor = (await cursor.boundingBox()).x
+  await checkMotion(bar, 'x', (-16 * (await bar.boundingBox()).width) / (4 * beat))
+  assert.ok(Math.abs((await cursor.boundingBox()).x - anchor) < 0.1, 'stable cursor across bars')
   assert.deepEqual(errors, [])
   console.log('PASS · 下落对齐、倒数、键鼠判定、时值、漏键、暂停、跳转、结算、重试、示范与等待')
 } finally {

@@ -2,7 +2,7 @@ import { PianoAudio } from './audio'
 import { InputBus, KeyboardInputAdapter, MidiInputAdapter, type ActiveNote } from './input'
 import { songs, type Song } from './music'
 import { Timeline, type Mode, type MeasureLoop } from './timeline'
-import { RhythmJudge, type Feedback } from './judge'
+import { goodMs, RhythmJudge, type Feedback } from './judge'
 import { notesBetween } from './roll'
 
 export class PracticeSession {
@@ -11,10 +11,6 @@ export class PracticeSession {
     noteOn: (note) => this.startNote(note),
     noteOff: ({ midi, source }) => {
       this.audio.noteOff(midi, source)
-      if (this.challenge && !this.line.ended) {
-        this.advanceTo(performance.now())
-        this.report(this.judge.release({ midi, source }, this.rollBeat, this.bpm))
-      }
       if (this.last?.midi === midi && this.last.source === source)
         this.lastDuration = (performance.now() - this.last.startTime) / 1000
       this.publish()
@@ -75,6 +71,13 @@ export class PracticeSession {
   private freeBeat = 0
   private frame = 0
   private listeners = new Set<() => void>()
+  private painters = new Set<() => void>()
+  onFrame = (paint: () => void) => {
+    this.painters.add(paint)
+    return () => {
+      this.painters.delete(paint)
+    }
+  }
   private revision = 0
   snapshot = () => this.revision
   subscribe = (listener: () => void) => {
@@ -86,6 +89,10 @@ export class PracticeSession {
   publish = () => {
     this.revision++
     this.listeners.forEach((listener) => listener())
+    this.schedule()
+  }
+
+  private schedule() {
     if (!this.frame && this.running) this.frame = requestAnimationFrame(this.tick)
   }
 
@@ -145,7 +152,7 @@ export class PracticeSession {
     this.last = note
     this.lastDuration = undefined
     if (this.line.waiting) this.wrong = !this.line.hit(note.midi)
-    if (this.challenge && this.line.playing && this.countIn * this.secondsPerBeat <= 0.18) {
+    if (this.challenge && this.line.playing) {
       const beat = this.rollBeat
       this.report(
         this.judge.press(
@@ -174,31 +181,46 @@ export class PracticeSession {
 
   private advanceTo(time: number) {
     const dt = Math.max(0, time - this.now) / 1000
-    this.now = time
+    this.now = Math.max(this.now, time)
     const line = this.line
     const previous = this.pulse
     const index = line.index
+    const playing = line.playing
+    const feedback = this.feedback
+    const count = Math.ceil(this.countIn)
+    if (this.feedback && this.now - this.feedback.time >= 560) this.feedback = undefined
     if (line.mode === 'free' && this.metronome) this.freeBeat += dt / this.secondsPerBeat
     const before = this.rollBeat
     const prep = line.playing ? Math.min(this.countIn, dt / this.secondsPerBeat) : 0
     this.countIn -= prep
-    line.advance(Math.max(0, dt - prep * this.secondsPerBeat))
-    if (this.challenge && this.rollBeat > before) {
+    line.advance(Math.max(0, dt - prep * this.secondsPerBeat), this.challenge ? goodMs : 0)
+    if (this.challenge && (this.rollBeat > before || (playing && line.ended))) {
       const notes = notesBetween(line, before - 1, this.rollBeat + 1)
       this.report(this.judge.tick(this.rollBeat, this.bpm, notes, line.ended))
     }
-    if (line.index !== index || line.ended || this.pulse < previous) {
+    const changed = line.index !== index || line.playing !== playing || this.pulse < previous
+    if (changed) {
       this.wrong = false
       this.syncDemo()
     }
-    if (this.metronome && !line.ended && Math.floor(previous) !== Math.floor(this.pulse))
-      this.clickBeat()
+    const newBeat = Math.floor(previous) !== Math.floor(this.pulse)
+    if (this.metronome && !line.ended && newBeat) this.clickBeat()
+    return (
+      changed ||
+      newBeat ||
+      count !== Math.ceil(this.countIn) ||
+      this.feedback !== feedback ||
+      (this.metronome && previous % 1 < 0.2 && this.pulse % 1 >= 0.2)
+    )
   }
 
-  private tick = () => {
+  private tick = (time: number) => {
     this.frame = 0
-    this.advanceTo(performance.now())
-    this.publish()
+    if (this.advanceTo(time)) this.publish()
+    else {
+      this.painters.forEach((paint) => paint())
+      this.schedule()
+    }
   }
 
   private clickBeat() {

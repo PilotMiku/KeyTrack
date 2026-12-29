@@ -1,6 +1,7 @@
 /* Horizontal notation uses the transport clock directly. No CSS easing on
    the strip, playhead or held-key meter: all three must agree on every frame. */
 .staff {
+  position: relative;
   display: block;
   touch-action: pan-y;
   overflow: hidden;
@@ -25,20 +26,27 @@
 .fill {
   border-radius: 9px 0 0 9px;
 }
-.fill:after {
+.score-cursor {
+  position: absolute;
+  inset: 31px 0 6px;
+  pointer-events: none;
+  z-index: 2;
+}
+.score-cursor:after {
   content: '';
   position: absolute;
   top: 0;
-  right: -1px;
+  left: -1px;
   height: 100%;
   width: 2px;
-  background: #ffffff85;
+  background: linear-gradient(var(--deep), transparent 85%);
+  opacity: 0.5;
 }
-.fill:before {
+.score-cursor:before {
   content: '';
   position: absolute;
-  top: -5px;
-  right: -4px;
+  top: -4px;
+  left: -3.5px;
   width: 7px;
   height: 7px;
   background: #04715f;
@@ -126,42 +134,87 @@
   .pages span:not(.drag-tip) {
     min-width: 64px;
   }
-  .note .fill:before {
+  .score-cursor {
+    top: 27px;
+  }
+  .score-cursor:before {
     top: -3px;
+    left: -3px;
     height: 6px;
     width: 6px;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  dialog[open],
+  dialog[open] {
+    animation: open-panel 0.2s cubic-bezier(0.2, 0.8, 0.25, 1);
+  }
+  dialog[open]::backdrop {
+    animation: fade-in 0.16s ease-out;
+  }
+  .score-import,
+  .toast,
   .song,
   .fall-field,
   .staff {
     animation: arrive 0.22s ease-out;
   }
-  dialog[open]::backdrop {
-    animation: fade-in 0.18s ease-out;
+  .library-empty,
+  .import-result,
+  .scrub.free {
+    animation: fade-in 0.16s ease-out;
+  }
+  .library-search,
+  .dialog-inner select,
+  .speed,
+  .connection {
+    transition:
+      border-color 0.15s,
+      background-color 0.15s,
+      color 0.15s,
+      box-shadow 0.15s;
   }
   .note.current strong,
   .note.current kbd {
     animation: mark-beat 0.17s ease-out;
   }
-  .play,
-  .icon,
-  .modes button,
-  .views button,
-  .launch,
-  .primary {
+  :is(.play, .icon, .add-score, .launch, .primary),
+  :is(.modes, .views, .options, .library-filters) button {
     transition:
       background-color 0.15s,
       color 0.15s,
-      transform 0.18s;
+      scale 0.18s cubic-bezier(0.2, 0.8, 0.25, 1);
   }
-  :is(.play, .launch, .icon, .primary):hover:not(:disabled) {
-    scale: 1.04;
+  @media (hover: hover) {
+    :is(.play, .launch, .icon):hover:not(:disabled) {
+      scale: 1.045;
+    }
   }
-  :is(.play, .launch, .icon, .primary, .modes button, .views button):active:not(:disabled) {
+  :is(.play, .icon, .add-score, .launch, .primary):active:not(:disabled),
+  :is(.modes, .views, .options, .library-filters) button:active:not(:disabled) {
     scale: 0.96;
+    transition-duration: 65ms;
+  }
+  .play svg,
+  .volume svg,
+  .modes button[aria-pressed='true'] svg {
+    animation: reveal-icon 0.17s ease-out;
+  }
+  .labels i {
+    transition: background-color 0.16s;
+  }
+  .labels i:after {
+    transition: transform 0.19s cubic-bezier(0.2, 0.8, 0.25, 1);
+  }
+  .labels[aria-pressed='true'] i {
+    justify-content: flex-start;
+  }
+  .labels[aria-pressed='true'] i:after {
+    transform: translateX(14px);
+  }
+  @media (max-width: 690px) {
+    .labels[aria-pressed='true'] i:after {
+      transform: translateX(10px);
+    }
   }
   .key {
     transition:
@@ -189,7 +242,9 @@
     animation: ring-out 0.48s ease-out both;
   }
   .options button.pulse svg {
-    animation: tick 0.15s ease-out;
+    transform: none;
+    transform-origin: 50% 85%;
+    animation: tick 0.14s ease-out;
   }
   .tone-state.loading i {
     animation: breathe 0.9s infinite alternate;
@@ -207,6 +262,18 @@
   }
   .note:not(.current):hover {
     transform: none;
+  }
+}
+@keyframes open-panel {
+  from {
+    opacity: 0;
+    transform: translateY(9px) scale(0.985);
+  }
+}
+@keyframes reveal-icon {
+  from {
+    opacity: 0.45;
+    transform: scale(0.78);
   }
 }
 @keyframes arrive {
@@ -245,10 +312,10 @@
 }
 @keyframes tick {
   from {
-    transform: rotate(-15deg);
+    transform: rotate(-12deg);
   }
-  to {
-    transform: rotate(12deg);
+  55% {
+    transform: rotate(7deg);
   }
 }
 @keyframes turn {

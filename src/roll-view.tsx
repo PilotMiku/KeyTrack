@@ -1,7 +1,9 @@
 import { ArrowDownToLine, ListMusic, Play, RotateCcw, Trophy } from 'lucide-react'
+import { useRef } from 'react'
 import type { PracticeSession } from './session'
 import { whitePitches, hasBlack, type Song, type ScoreNote } from './music'
 import { notesBetween } from './roll'
+import { usePlaybackFrame } from './playback-frame'
 
 type Props = { s: PracticeSession }
 const windowBeats = 6
@@ -16,26 +18,21 @@ export function compactRange(song: Song) {
 }
 
 const grades = {
-  wrong: '错键',
-  miss: '漏音',
-  held: '按满 +20',
-  short: '松早了',
-  good: '不错',
-  perfect: '精准',
+  perfect: 'Perfect',
+  good: 'Good',
+  miss: 'Miss',
 }
 
 function cue(s: PracticeSession) {
   if (s.line.ended) return '全曲完成'
-  if (!s.line.playing) return s.countIn === 2 ? '音符到线时按下，尾端到线时松开' : '已暂停'
+  if (!s.line.playing) return s.countIn === 2 ? '音符到线按下，松键不扣分' : '已暂停'
   const hit = s.feedback
-  if (s.challenge && hit && s.now - hit.time < 510) {
-    const offset =
-      hit.kind === 'perfect' || hit.kind === 'good'
-        ? (hit.offsetMs > 0 ? '晚 ' : hit.offsetMs < 0 ? '早 ' : '') + Math.abs(hit.offsetMs) + ' ms'
-        : ''
+  if (hit) {
+    const timing = hit.offsetMs > 0 ? '晚 ' : hit.offsetMs < 0 ? '早 ' : ''
     return (
       <span className={'grade ' + hit.kind} key={hit.time}>
-        {grades[hit.kind]} {offset}
+        {grades[hit.kind]}
+        {hit.kind !== 'miss' && <small>{timing + Math.abs(hit.offsetMs)} ms</small>}
       </span>
     )
   }
@@ -65,7 +62,7 @@ export function RollHeader({ s }: Props) {
             得分 <strong>{score}</strong>
           </div>
           <div className="combo">
-            连击 <strong>{combo}</strong>
+            连击 <strong key={combo}>{combo}</strong>
           </div>
         </>
       )}
@@ -76,9 +73,12 @@ export function RollHeader({ s }: Props) {
   )
 }
 
-function Block({ s, note, black }: Props & { note: ScoreNote; black: boolean }) {
-  const position = note.startBeat - s.rollBeat
-  const status = s.challenge ? s.judge.status(note.startBeat) : position <= 0 ? 'playing' : undefined
+function Block({ s, note, black, origin }: Props & { note: ScoreNote; black: boolean; origin: number }) {
+  const status = s.challenge
+    ? s.judge.status(note.startBeat)
+    : note.startBeat <= s.rollBeat
+      ? 'playing'
+      : undefined
   const digit = note.jianpu.replace(/[\u0307\u0323]/g, '')
   const octave = note.pitch >= 72 ? 'high' : note.pitch < 60 ? 'low' : ''
   const color = note.pitch % 12 < 4 ? 'mint' : note.pitch % 12 < 7 ? 'sky' : 'lilac'
@@ -93,7 +93,7 @@ function Block({ s, note, black }: Props & { note: ScoreNote; black: boolean }) 
       ].join(' ')}
       data-beat={note.startBeat}
       data-midi={note.pitch}
-      style={{ bottom: percent(position), height: percent(note.durationBeat) }}
+      style={{ bottom: percent(note.startBeat - origin), height: percent(note.durationBeat) }}
       aria-label={note.key + ' · ' + note.durationBeat + ' 拍'}
     >
       <div className="block-label">
@@ -105,19 +105,20 @@ function Block({ s, note, black }: Props & { note: ScoreNote; black: boolean }) 
 }
 
 function Results({ s }: Props) {
-  const { perfect, good, maxCombo, score, miss, held, short, wrong } = s.judge.stats
+  const { maxCombo, score } = s.judge.stats
   return (
     <div className="result-summary">
       <Trophy size={28} />
       <strong>
         {score} 分 · 最高连击 {maxCombo}
       </strong>
-      <span>
-        精准 {perfect}　不错 {good}　按满 {held}
-      </span>
-      <span>
-        漏音 {miss}　错键 {wrong}　早松 {short}
-      </span>
+      <div className="result-grades">
+        {(['perfect', 'good', 'miss'] as const).map((kind) => (
+          <span key={kind} className={kind}>
+            {grades[kind]} <b>{s.judge.stats[kind]}</b>
+          </span>
+        ))}
+      </div>
       <button onClick={() => s.restart()}>
         <RotateCcw size={16} />
         再来一次
@@ -128,71 +129,82 @@ function Results({ s }: Props) {
 
 export function Roll({ s, compact }: Props & { compact: number[] }) {
   const { line, rollBeat: beat } = s
+  const origin = Math.floor(beat)
+  const scroll = useRef<HTMLDivElement>(null)
+  // Include the next beat above the viewport. Only the shared layer moves
+  // between beats, leaving the lanes and impact effects fixed at the keys.
+  usePlaybackFrame(s, () => {
+    scroll.current!.style.transform = `translate3d(0, ${percent(s.rollBeat - origin)}, 0)`
+  })
   const notes = notesBetween(
     line,
     Math.max(beat, s.challenge ? s.runStart : 0),
-    beat + windowBeats,
+    origin + windowBeats + 1,
   ).filter((note) => !s.challenge || note.startBeat >= s.runStart)
-  const first = Math.ceil(beat)
-  const held = s.bus.activeNotes
+  const hit = s.feedback
+  const lanes = whitePitches.map((pitch) => {
+    const contains = (midi: number) => midi === pitch || (hasBlack(pitch) && midi === pitch + 1)
+    const lane = notes.filter((n) => contains(n.pitch))
+    const outer = compact.includes(pitch) ? '' : 'outer'
+    const active = lane.find((n) => {
+      if (!s.challenge) return n.startBeat <= beat && !line.waiting
+      const status = s.judge.status(n.startBeat)
+      return status === 'perfect' || status === 'good'
+    })
+    const wrong = s.wrong && s.last && contains(s.last.midi) && s.bus.activeNotes.has(s.last.midi)
+    // A late input can still hit a short note after its block has left the field.
+    const impact = hit && contains(hit.midi) ? hit : undefined
+    const midi = impact?.midi ?? active?.pitch
+    const kind = impact?.kind ?? (active && s.judge.status(active.startBeat))
+    const start = impact?.startBeat ?? active?.startBeat
+    return { pitch, lane, outer, wrong, midi, kind, start }
+  })
   return (
     <div className="fall-field" aria-label="下落音轨">
-      {Array.from({ length: windowBeats }, (_, i) => {
-        const tick = first + i
-        return (
+      {lanes.map(({ pitch, outer, wrong, midi, kind, start }) => (
+        <div
+          key={pitch}
+          className={['lane', outer, pitch % 12 === 0 ? 'octave' : '', wrong ? 'error' : ''].join(' ')}
+        >
+          {line.playing && midi !== undefined && (
+            <i
+              key={start}
+              className={['spark', kind, midi !== pitch ? 'sharp' : ''].join(' ')}
+              aria-hidden="true"
+            >
+              <i className="ripple" />
+              <i className="particles" />
+            </i>
+          )}
+        </div>
+      ))}
+      <div ref={scroll} className="fall-scroll">
+        {Array.from({ length: windowBeats + 1 }, (_, i) => (
           <div
-            key={tick}
-            className={'beat-line' + (tick % s.beatsPerBar === 0 ? ' downbeat' : '')}
-            style={{ bottom: percent(tick - beat) }}
+            key={i}
+            className={'beat-line' + ((origin + i + 1) % s.beatsPerBar === 0 ? ' downbeat' : '')}
+            style={{ bottom: percent(i + 1) }}
           />
-        )
-      })}
-      {notes
-        .filter((n) => n.isRest)
-        .map((n) => (
-          <div
-            key={n.startBeat}
-            className="fall-rest"
-            style={{ bottom: percent(n.startBeat - beat), height: percent(n.durationBeat) }}
-          >
-            0　休止
+        ))}
+        {notes
+          .filter((n) => n.isRest)
+          .map((n) => (
+            <div
+              key={n.startBeat}
+              className="fall-rest"
+              style={{ bottom: percent(n.startBeat - origin), height: percent(n.durationBeat) }}
+            >
+              0　休止
+            </div>
+          ))}
+        {lanes.map(({ pitch, lane, outer }) => (
+          <div key={pitch} className={'fall-column ' + outer}>
+            {lane.map((n) => (
+              <Block key={n.startBeat} s={s} note={n} origin={origin} black={pitch !== n.pitch} />
+            ))}
           </div>
         ))}
-      {whitePitches.map((pitch) => {
-        const lane = notes.filter((n) => n.pitch === pitch || (hasBlack(pitch) && n.pitch === pitch + 1))
-        const active = lane.some((n) =>
-          s.challenge
-            ? s.judge.status(n.startBeat) === 'holding'
-            : n.startBeat <= beat &&
-              (line.mode === 'demo' ? line.playing : !line.waiting && line.playing),
-        )
-        const wrongPitch = s.wrong
-          ? s.last?.midi
-          : s.feedback?.kind === 'wrong'
-            ? s.feedback.midi
-            : undefined
-        const isWrong =
-          wrongPitch !== undefined &&
-          held.has(wrongPitch) &&
-          (pitch === wrongPitch || (hasBlack(pitch) && pitch + 1 === wrongPitch))
-        return (
-          <div
-            key={pitch}
-            className={[
-              'lane',
-              !compact.includes(pitch) ? 'outer' : '',
-              pitch % 12 === 0 ? 'octave' : '',
-              active ? 'lit' : '',
-              isWrong ? 'error' : '',
-            ].join(' ')}
-          >
-            {lane.map((n) => (
-              <Block key={n.startBeat} s={s} note={n} black={pitch !== n.pitch} />
-            ))}
-            {active && <i className="spark" />}
-          </div>
-        )
-      })}
+      </div>
       <div className="hit-line" />
       {line.ended ? (
         s.challenge ? (

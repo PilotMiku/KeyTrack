@@ -581,10 +581,17 @@ kbd {
   box-shadow: 0 1px 1px #096a5755;
   background: white;
 }
+.fill-clip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
 .fill {
   position: absolute;
   background: #05786675;
-  inset: 0 auto 0 0;
+  inset: 0;
   border-radius: 8px 0 0 8px;
 }
 .meter,
@@ -617,6 +624,7 @@ kbd {
 }
 .track i {
   display: block;
+  transform-origin: left;
   background: var(--green);
   height: 100%;
   border-radius: 6px;
@@ -776,6 +784,8 @@ kbd {
 }
 .key i {
   position: absolute;
+  height: 100%;
+  transform-origin: bottom;
   background: #0064502e;
   bottom: 0;
   width: 100%;

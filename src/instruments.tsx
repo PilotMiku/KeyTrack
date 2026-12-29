@@ -1,6 +1,7 @@
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type PointerEvent,
@@ -19,6 +20,7 @@ import {
   MoveHorizontal,
 } from 'lucide-react'
 import { scoreWindow } from './score-window'
+import { usePlaybackFrame, usePlaybackReadout } from './playback-frame'
 import { Roll, RollHeader, compactRange } from './roll-view'
 import { hasBlack, midiToJianpu, midiToKeyLabel, pitchName, whitePitches } from './music'
 import type { PracticeSession } from './session'
@@ -55,6 +57,7 @@ const time = (seconds: number) =>
   [Math.floor(seconds / 60), Math.floor(seconds % 60)].map((n) => String(n).padStart(2, '0')).join(':')
 
 export function SeekBar({ s }: Props) {
+  usePlaybackReadout(s)
   const { line, beatsPerBar, secondsPerBeat } = s
   const { loop, totalMeasures, totalBeats } = line
   const [preview, setPreview] = useState<number | null>(null)
@@ -123,6 +126,7 @@ function pageLength() {
 }
 
 function HoldMeter({ s }: Props) {
+  usePlaybackReadout(s)
   const { target, line } = s
   const seconds = (target?.durationBeat ?? 1) * s.secondsPerBeat
   const held = s.lastSeconds
@@ -134,6 +138,12 @@ function HoldMeter({ s }: Props) {
     (target.pitch === s.last.midi || (!line.strict && (s.last.midi - target.pitch) % 12 === 0))
   const manual = match && !s.challenge && !line.playing && s.lastDuration === undefined
   const progress = manual ? Math.min(1, held / seconds) : line.progress
+  const track = useRef<HTMLElement>(null)
+  usePlaybackFrame(s, () => {
+    if (!track.current) return
+    const value = manual ? Math.min(1, s.lastSeconds / seconds) : line.progress
+    track.current.style.transform = 'scaleX(' + value + ')'
+  })
   if (!target)
     return (
       <div className="meter">
@@ -152,11 +162,13 @@ function HoldMeter({ s }: Props) {
             ? '等待 ' + target.key
             : target.isRest
               ? '休止'
-              : '按住'}{' '}
+              : s.challenge
+                ? '时值'
+                : '按住'}{' '}
         {target.durationBeat} 拍
       </span>
       <div className="track">
-        <i style={{ width: progress * 100 + '%' }} />
+        <i ref={track} />
       </div>
       <span className="numbers">
         {(progress * seconds).toFixed(2)} / {seconds.toFixed(2)} s
@@ -185,12 +197,28 @@ export function Score({ s }: Props) {
     }
   }, [])
   const { line, beatsPerBar: beats } = s
-  const { start, size, shift, end } = scoreWindow(
-    line.beat / beats,
-    line.totalMeasures,
-    capacity,
-    reduced || line.mode === 'free',
-  )
+  const paged = reduced || line.mode === 'free'
+  const windowAtBeat = () => scoreWindow(line.beat / beats, line.totalMeasures, capacity, paged)
+  const { start, size, end } = windowAtBeat()
+  const bars = useMemo(() => {
+    const groups = Array.from({ length: line.totalMeasures }, () => [] as typeof line.song.notes)
+    for (const note of line.song.notes) groups[Math.floor(note.startBeat / beats)].push(note)
+    return groups
+  }, [line, beats])
+  const strip = useRef<HTMLDivElement>(null)
+  const cursor = useRef<HTMLDivElement>(null)
+  const fill = useRef<HTMLElement>(null)
+  usePlaybackFrame(s, () => {
+    const current = windowAtBeat()
+    const shift = current.shift + ((current.start - start) * 100) / size
+    strip.current!.style.transform = 'translate3d(-' + shift + '%,0,0)'
+    // The playhead follows musical time across the gutters between buttons.
+    if (cursor.current) {
+      const x = ((line.beat / beats - start) * 100) / size - shift
+      cursor.current.style.transform = 'translate3d(clamp(11px, ' + x + '%, 100% - 11px),0,0)'
+    }
+    if (fill.current) fill.current.style.transform = 'translateX(' + (line.progress - 1) * 100 + '%)'
+  })
   function begin(e: PointerEvent<HTMLDivElement>) {
     if (!e.isPrimary || e.button !== 0) return
     suppress.current = false
@@ -273,8 +301,9 @@ export function Score({ s }: Props) {
           }
         }}
       >
-        <div className="score-strip" style={{ transform: 'translate3d(-' + shift + '%,0,0)' }}>
-          {Array.from({ length: end - start }, (_, i) => {
+        <div className="score-strip" ref={strip}>
+          {/* On narrow screens the left edge can cross a bar between beats. */}
+          {bars.slice(start, end + 1).map((notes, i) => {
             const bar = start + i
             const selected = !!s.target && bar + 1 === s.measure
             return (
@@ -286,56 +315,57 @@ export function Score({ s }: Props) {
               >
                 <div className="measure-label">{String(bar + 1).padStart(2, '0')}</div>
                 <div className="notes">
-                  {line.song.notes
-                    .filter((n) => Math.floor(n.startBeat / beats) === bar)
-                    .map((n) => {
-                      const current = s.target === n
-                      const done = n.startBeat < line.beat && !current && line.mode !== 'free'
-                      const state = current ? 'current' : done ? 'done' : ''
-                      const text = n.isRest ? '休止' : pitchName(n.pitch) + ' · ' + n.key
-                      const label = text + ' · ' + n.durationBeat + ' 拍'
-                      return (
-                        <div
-                          key={n.startBeat}
-                          className={'slot' + (n.durationBeat < 1 ? ' half' : '')}
-                          style={{
-                            width: (n.durationBeat / beats) * 100 + '%',
-                            paddingInline: n.durationBeat * 3,
-                          }}
+                  {notes.map((n) => {
+                    const current = s.target === n
+                    const done = n.startBeat < line.beat && !current && line.mode !== 'free'
+                    const state = current ? 'current' : done ? 'done' : ''
+                    const text = n.isRest ? '休止' : pitchName(n.pitch) + ' · ' + n.key
+                    const label = text + ' · ' + n.durationBeat + ' 拍'
+                    return (
+                      <div
+                        key={n.startBeat}
+                        className={'slot' + (n.durationBeat < 1 ? ' half' : '')}
+                        style={{
+                          width: (n.durationBeat / beats) * 100 + '%',
+                          paddingInline: n.durationBeat * 3,
+                        }}
+                      >
+                        <button
+                          className={'note ' + state + (n.isRest ? ' rest' : '')}
+                          aria-current={current}
+                          aria-label={label}
+                          title={label}
+                          onClick={() => s.seek(n.startBeat)}
                         >
-                          <button
-                            className={'note ' + state + (n.isRest ? ' rest' : '')}
-                            aria-current={current}
-                            aria-label={label}
-                            title={label}
-                            onClick={() => s.seek(n.startBeat)}
-                          >
-                            {current && (
-                              <i className="fill" style={{ width: line.progress * 100 + '%' }} />
-                            )}
-                            {view !== '键盘谱' && (
-                              <strong
-                                className={
-                                  n.pitch >= 72
-                                    ? 'high'
-                                    : n.pitch >= 0 && n.pitch < 60
-                                      ? 'low'
-                                      : undefined
-                                }
-                              >
-                                {n.jianpu.replace(/[\u0307\u0323]/g, '')}
-                              </strong>
-                            )}
-                            {view !== '简谱' && <kbd>{n.key}</kbd>}
-                          </button>
-                        </div>
-                      )
-                    })}
+                          {current && (
+                            <span className="fill-clip">
+                              <i ref={fill} className="fill" />
+                            </span>
+                          )}
+                          {view !== '键盘谱' && (
+                            <strong
+                              className={
+                                n.pitch >= 72
+                                  ? 'high'
+                                  : n.pitch >= 0 && n.pitch < 60
+                                    ? 'low'
+                                    : undefined
+                              }
+                            >
+                              {n.jianpu.replace(/[\u0307\u0323]/g, '')}
+                            </strong>
+                          )}
+                          {view !== '简谱' && <kbd>{n.key}</kbd>}
+                        </button>
+                      </div>
+                    )
+                  })}
                 </div>
               </div>
             )
           })}
         </div>
+        {s.target && <div className="score-cursor" ref={cursor} aria-hidden="true" />}
       </div>
       <div className="bar under">
         <HoldMeter s={s} />
@@ -363,6 +393,19 @@ export function Score({ s }: Props) {
   )
 }
 
+function KeyProgress({ s, midi }: Props & { midi: number }) {
+  const bar = useRef<HTMLElement>(null)
+  usePlaybackFrame(s, () => {
+    const held = s.bus.activeNotes.get(midi)
+    const duration = s.target?.pitch === midi && !s.countIn ? s.note.durationBeat : 1
+    const progress = held
+      ? Math.min(1, (s.now - held.startTime) / 1000 / s.secondsPerBeat / duration)
+      : s.line.progress
+    bar.current!.style.transform = 'scaleY(' + progress + ')'
+  })
+  return <i ref={bar} />
+}
+
 function Key({
   s,
   midi,
@@ -371,14 +414,6 @@ function Key({
 }: Props & { midi: number; labels: boolean; black?: boolean }) {
   const held = s.bus.activeNotes.get(midi)
   const target = s.target?.pitch === midi && s.countIn === 0
-  const progress = held
-    ? Math.min(
-        1,
-        (s.now - held.startTime) / 1000 / s.secondsPerBeat / (target ? s.note.durationBeat : 1),
-      )
-    : target && s.line.playing
-      ? s.line.progress
-      : 0
   const label = midiToKeyLabel(midi)
   function press(e: PointerEvent<HTMLButtonElement>) {
     if (e.button !== 0) return
@@ -402,7 +437,7 @@ function Key({
       onPointerCancel={release}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {progress > 0 && <i style={{ height: progress * 100 + '%' }} />}
+      {(held || (target && s.line.playing)) && <KeyProgress s={s} midi={midi} />}
       {!black && (
         <>
           {labels && <span>{label}</span>}
@@ -413,12 +448,17 @@ function Key({
   )
 }
 
+function LastDuration({ s }: Props) {
+  usePlaybackReadout(s)
+  return <>{s.lastSeconds.toFixed(2)} s</>
+}
+
 export function VirtualPiano({ s }: Props) {
   const [labels, setLabels] = useState(true)
   const [previous, setPrevious] = useState(0.75)
   const { last } = s
   const keys = useRef<HTMLDivElement>(null)
-  const compact = compactRange(s.line.song)
+  const compact = useMemo(() => compactRange(s.line.song), [s.line.song])
   const follow = s.target?.pitch
   useLayoutEffect(() => {
     const strip = keys.current!
@@ -467,7 +507,7 @@ export function VirtualPiano({ s }: Props) {
           {last ? (
             <span title={'简谱 ' + midiToJianpu(last.midi) + ' · ' + midiToKeyLabel(last.midi)}>
               {last.source.startsWith('midi:') ? 'MIDI · ' : ''}
-              {pitchName(last.midi)} · vel {last.velocity} · {s.lastSeconds.toFixed(2)} s
+              {pitchName(last.midi)} · vel {last.velocity} · <LastDuration s={s} />
             </span>
           ) : (
             <span>
