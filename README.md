@@ -1,6 +1,6 @@
 # KeyTrack 钢琴练习室
 
-基于 React、TypeScript、Vite 和原生 Web Audio / Web MIDI 的单页应用。无需服务端、账号或远程音源。曲库提供原创练习和经典主题单声部谱，支持按曲名、练习重点、类型和难度查找。
+基于 React、TypeScript、Vite 和原生 Web Audio / Web MIDI 的单页应用。无需服务端、账号或远程音源。曲库包含原创练习、原创流行与纯音乐小品、公版钢琴与古典主题单声部谱，支持按曲名、作者、风格、类型和难度查找；也可以导入自己的简谱或 MIDI 文件，并把任意曲谱下载为标准 MIDI。
 
 ## GitHub Pages
 
@@ -24,7 +24,7 @@ npm run dev
 打开终端显示的本地地址，通常是 http://localhost:5173/ 。首次点击播放、连接 MIDI 或按键时启用音频。开发服务只在本机使用即可。
 
 - `npm run build` 执行 TypeScript 检查并构建静态目录 `dist/`。可用 `npm run preview` 本地查看构建结果。
-- `npm test` 测试按键、端口、音高、曲谱和时间轴。
+- `npm test` 测试按键、端口、音高、曲谱、MIDI 导入导出、个人曲谱存储和时间轴。
 - `npm run test:browser` 自动开启临时开发服务，在本机 Chrome 中运行 Playwright 集成测试，MIDI 端口使用模拟数据。已安装 Edge 时也可用 `PLAYWRIGHT_CHANNEL=msedge npm run test:browser`。测试截图保存在 `test-results/`。
 
 ## 原声钢琴
@@ -75,11 +75,38 @@ npm run dev
 4. 显示已连接后，按键查看最近输入。多设备合并监听，各通道独立处理 CC64 踏板。如果有输入记录但没声音，检查音量、标签页静音和系统输出，点击一次播放解锁音频。如果跟弹不前进，核对八度和 MIDI 移调。
 5. 未接硬件也能完整使用电脑键盘、屏幕琴键和示范。Web Audio 使用交互式延迟提示，实际延迟取决于浏览器、声卡缓冲和耳机设备。
 
+## 曲库
+
+| 分类 | 内容 |
+|---|---|
+| 流行 | 5 首原创流行小品（`src/originals.ts`），以及公版歌曲《送别（原曲）》 |
+| 纯音乐 | 2 首原创器乐小品，以及 4 首公版器乐曲；后两类同时归入「经典」 |
+| 经典 | 公版钢琴曲、器乐曲与古典主题单声部谱，来源见下节 |
+| 练习 | 原有原创练习与音阶型小曲 |
+| 我的 | 在本机导入并保存的曲谱，只存在当前浏览器 |
+
+原创曲目（《等邮差的窗台》《柠檬汽水摊》《左转第三道灯》《山坳里的白石桥》《彩排的星期四》《钟楼背面的夜》《云梯尽头的岛》）的曲名和旋律均为本项目原创，不是任何已发行歌曲的转写或改编。仍在版权保护期内的流行歌曲不收入曲库；如需练习，请用下方导入功能载入自己合法持有的乐谱。
+
+## 导入自己的曲谱
+
+曲库底部的「导入曲谱」支持简谱文本（`.txt`，每小节一行或用 `|` 分隔）和标准 MIDI 文件（`.mid` / `.midi`，格式 0 或 1）。MIDI 会被简化为单声部：同拍取最高音、按半拍量化、沿用首个速度与拍号，旋律过宽时整体移八度到 C3–B5。文件上限 2 MB、256 小节，仅支持固定的 2/4、3/4、4/4 拍。导入后的曲谱保存在浏览器 `localStorage`，可在「我的」分类中打开或移除。
+
+`src/midi-file.ts` 解析并量化 MIDI，`src/personal.ts` 校验与存储曲谱，`src/score-import.tsx` 是导入界面。
+
+## 下载 MIDI
+
+播放条右侧的 MIDI 按钮会把当前曲谱下载为 `.mid` 文件（标准 MIDI 文件 Format 0，480 PPQ）。文件包含曲名、速度、拍号、钢琴音色（Program 0）与单声部旋律，休止保留为时间间隔，可在常见音序器、打谱或电钢琴软件中打开，也可以再次通过「导入曲谱」读回。逻辑在 `src/midi-export.ts`。
+
 ## 经典曲谱来源
 
 - 《欢乐颂》取自 George Grove, [Beethoven’s Ninth Symphony](https://s9.imslp.org/files/imglnks/usimg/a/ad/IMSLP93498-PMLP192828-Beethoven_s_ninth_symphony_choral.pdf#page=44)，1882，页 44 第 35 例。低音弦乐主题移至 C 大调，省略反复。
 - 《小星星》取自 Mozart, [K. 265 主题](https://vmirror.imslp.org/files/imglnks/usimg/b/b3/IMSLP56885-PMLP55775-Mozart_Werke_Breitkopf_Serie_21_KV265.pdf#page=1)，Breitkopf & Härtel，1878 年版。省略装饰音和伴奏。
 - 《咩咩黑绵羊》和《扬基歌》参考 Alfred Moffat 编订的 [Our Old Nursery Rhymes](https://www.gutenberg.org/cache/epub/61009/pg61009-images.html)，1911 年 Augener 版，第 29、45 页。《扬基歌》副歌节奏简化为均分八分音符。详见 `src/classics.ts`。
+- 《致爱丽丝》取自 Beethoven, [Für Elise, WoO 59](https://ks15.imslp.org/files/imglnks/usimg/0/04/IMSLP318757-PMLP14377-Beethoven,_Ludwig_van-Werke_Breitkopf_Kalmus_Band_32_B298_WoO_59_scan.pdf#page=1)，Breitkopf & Härtel，1888，Werke 第 25 辑第 298 号，页 354。取右手旋律至首次回归，整体降八度，3/8 改写为 3/4，省略反复。
+- 《摇篮曲》取自 Brahms, [Wiegenlied, Op. 49 No. 4](https://ks15.imslp.org/files/imglnks/usimg/a/a0/IMSLP81910-PMLP22223-Brahms_Werke_Band_24_Breitkopf_JB_148_Op_49_filter.pdf#page=10)，Breitkopf & Härtel，1926–27，Werke 第 24 卷第 73 页。取人声旋律一遍，降 E 大调移至 C 大调，省略钢琴前奏、伴奏与装饰音。详见 `src/piano-classics.ts`。
+- 《第一号裸体舞曲》取自 Satie, Gymnopédie No. 1，1888 年手稿（BnF MS-8537 (1)）开头主题，将伴奏拆成单线条。
+- 《G 大调小步舞曲》取自 Bach-Gesellschaft XLIII/2，1894，页 26（原谱归于 Petzold，BWV Anh. 114），上声部降五度，取两段，省略反复、装饰音与末和弦低音。详见 `src/miniatures.ts`。
+- 《送别（原曲）》取自 John P. Ordway, [Dreaming of Home & Mother](https://levysheetmusic.mse.jhu.edu/collection/129/038)，1868，人声部第 3–4 页（李叔同《送别》即依此曲填词）。取主歌一遍，降 E 大调移至 C 大调，省略钢琴前奏与合唱再现。详见 `src/ballads.ts`。
 
 ## 新增曲谱
 
@@ -118,5 +145,6 @@ type Song = {
 - `src/session.ts` 协调音符事件、音频和练习反馈。音符到达时直接触发发声，React 订阅变化。示范与节拍由单调时钟驱动，页面隐藏时暂停。
 - `src/audio.ts` 和 `src/samples.ts` 管理采样加载、力度、释音、踏板、室内混响和节拍器。
 - `src/timeline.ts` 管理拍位置、等待判音、变速、休止和循环。
-- `src/music.ts` 定义曲库和音高转换。`src/main.tsx` 管理播放控制、显示偏好和对话框，`src/instruments.tsx` 渲染进度条、曲谱和虚拟钢琴。
-- `src/styles.css` 负责主题变量和基础布局，`src/studio.css` 负责练习室显示模式和响应式布局，`src/art.ts` 按曲名选择插画，新曲默认使用草地场景。
+- `src/music.ts` 定义曲库和音高转换，曲谱数据来自 `src/originals.ts`、`src/piano-classics.ts`、`src/miniatures.ts`、`src/ballads.ts`、`src/classics.ts` 和 `src/studies.ts`。`src/main.tsx` 管理播放控制、显示偏好和对话框，`src/instruments.tsx` 渲染进度条、曲谱和虚拟钢琴，`src/library.tsx` 与 `src/score-import.tsx` 组成曲库和导入界面。
+- `src/midi-export.ts` 导出标准 MIDI 文件，`src/midi-file.ts` 读取并量化 MIDI，`src/personal.ts` 把导入的曲谱保存到浏览器本地存储。
+- `src/styles.css` 负责主题变量和基础布局，`src/studio.css` 负责练习室显示模式和响应式布局，`src/library.css` 负责曲库和导入界面，`src/art.ts` 按曲谱的 `scene` 或曲名选择插画，新曲默认使用草地场景。

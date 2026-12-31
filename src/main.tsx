@@ -28,8 +28,10 @@ import {
   Maximize2,
   Minimize2,
   ChartNoAxesColumnIncreasing,
+  Download,
 } from 'lucide-react'
 import { sceneBackground, songArt } from './art'
+import { downloadMidi } from './midi-export'
 import { PracticeSession } from './session'
 import { Library } from './library'
 import { Tutorial, tutorialSeen, markTutorialSeen } from './tutorial'
@@ -286,6 +288,15 @@ function Player({ s, open, dark }: Props & Pick<Display, 'dark'>) {
           <button aria-pressed={!!loop} disabled={free} onClick={() => open('loop')}>
             <Repeat2 size={20} />
             {loop ? loop.join('–') + ' 小节' : 'A-B 循环'}
+          </button>
+          <b className="divider" />
+          <button
+            title="下载 MIDI 文件"
+            aria-label="下载 MIDI 文件"
+            onClick={() => downloadMidi(song)}
+          >
+            <Download size={19} />
+            MIDI
           </button>
         </div>
       </div>
@@ -587,6 +598,10 @@ function App() {
                 <p>
                   悬停或拖动播放条可预览小节和拍位。顶部的月亮或太阳图标切换日夜主题。点击专注按钮放大曲谱和琴键，按
                   Esc 可退出。
+                </p>
+                <p>
+                  播放条右侧的 MIDI 按钮会把当前曲谱下载为标准 MIDI
+                  文件，可在音序器、打谱或电钢琴软件中打开。
                 </p>
                 <h3>
                   <TimerReset />

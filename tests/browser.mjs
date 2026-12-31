@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 
@@ -43,6 +44,15 @@ try {
   await $('.note.current').waitFor()
   await $('.tone-state.ready').waitFor()
   assert.equal(await current(), 'C4 · A · 1 拍')
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    title('下载 MIDI 文件').click(),
+  ])
+  assert.equal(download.suggestedFilename(), '春日小径.mid')
+  const exported = readFileSync(await download.path())
+  assert.equal(exported.subarray(0, 4).toString('latin1'), 'MThd')
+  assert.equal(exported.subarray(14, 18).toString('latin1'), 'MTrk')
+  assert.equal(exported.readUInt16BE(10), 1)
   await btn('简谱').click()
   assert.equal(await $('.note kbd').count(), 0)
   await btn('键盘谱').click()
