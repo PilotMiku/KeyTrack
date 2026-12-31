@@ -33,6 +33,12 @@ class Reader {
     if (this.offset > this.bytes.length) throw malformed()
   }
 
+  text(size: number) {
+    const start = this.offset
+    this.skip(size)
+    return new TextDecoder().decode(this.bytes.subarray(start, start + Math.min(size, 192))).trim()
+  }
+
   chunk(tag: string) {
     for (const char of tag) if (this.number() !== char.charCodeAt(0)) throw malformed()
     const size = this.number(4)
@@ -42,14 +48,25 @@ class Reader {
   }
 }
 
-type Note = { pitch: number; end: number }
-
-export function readMidi(bytes: Uint8Array): {
-  bpm: number
+export type MidiMode = 'melody' | 'chords' | 'hands'
+export type MidiSelection = { mode: MidiMode; track?: number; left?: number; right?: number }
+type Track = {
+  id: number
+  name: string
+  // (half-beat slot * 128 + pitch) -> release slot. Collapse repeated attacks
+  // quantized to the same time, without retaining the raw file or its events.
+  notes: Map<number, number>
+  meanPitch: number
+}
+export type MidiFile = {
+  tracks: Track[]
+  tempo: number
   beats: number
-  bars: string[]
-  info: string
-} {
+  lastSlot: number
+  preferred: MidiMode
+}
+
+export function parseMidi(bytes: Uint8Array): MidiFile {
   if (bytes.byteLength > 2 * 1024 * 1024) throw new Error('MIDI 文件不能超过 2 MB')
   const file = new Reader(bytes)
   const header = file.chunk('MThd')
@@ -64,12 +81,15 @@ export function readMidi(bytes: Uint8Array): {
   let tempo = 120
   let tempoTick = Infinity
   let lastTick = 0
-  // Keep only the highest pitch per half-beat, even in dense multi-track files.
-  const melody = new Map<number, Note>()
+  const playable: Track[] = []
+  let preferred: MidiMode = 'melody'
   const slot = (tick: number) => Math.round((tick * 2) / ppq)
   for (let i = 0; i < tracks; i++) {
     const track = file.chunk('MTrk')
     const held = new Map<number, number>()
+    const notes = new Map<number, number>()
+    let name = ''
+    let pitchSum = 0
     let tick = 0
     let running = 0
     function release(id: number) {
@@ -78,9 +98,10 @@ export function readMidi(bytes: Uint8Array): {
       held.delete(id)
       const pitch = id % 128
       const end = Math.max(start + 1, slot(tick))
-      const old = melody.get(start)
-      if (!old || pitch > old.pitch || (pitch === old.pitch && end > old.end))
-        melody.set(start, { pitch, end })
+      const idAtBeat = start * 128 + pitch
+      const old = notes.get(idAtBeat)
+      if (old === undefined) pitchSum += pitch
+      if (old === undefined || end > old) notes.set(idAtBeat, end)
     }
 
     // Every event starts with a bounded delta, and every track must end with FF 2F 00.
@@ -97,7 +118,13 @@ export function readMidi(bytes: Uint8Array): {
           if (size || !track.done) throw malformed()
           break
         }
-        if (type === 0x51) {
+        if (type === 0x03 && !name) {
+          name = track.text(size).replace(/\s+/g, ' ').slice(0, 48)
+        } else if (type === 0x01 && i === 0 && tick === 0 && size < 32) {
+          const value = track.text(size)
+          if (value === 'KeyTrack chords') preferred = 'chords'
+          if (value === 'KeyTrack hands') preferred = 'hands'
+        } else if (type === 0x51) {
           if (size !== 3) throw malformed()
           const micros = track.number(3)
           if (!micros) throw malformed()
@@ -134,15 +161,62 @@ export function readMidi(bytes: Uint8Array): {
       if (kind === 9 && value > 0) held.set(id, slot(tick))
     }
     for (const id of held.keys()) release(id)
+    if (notes.size) playable.push({ id: i, name, notes, meanPitch: pitchSum / notes.size })
     lastTick = Math.max(lastTick, tick)
   }
   if (!file.done) throw malformed()
   const beats = meter || 4
   if (lastTick > barLimit * beats * ppq) throw tooLong()
-  if (!melody.size) throw new Error('未找到可弹奏的非打击乐音符')
+  if (!playable.length) throw new Error('未找到可弹奏的非打击乐音符')
+  return { tracks: playable, tempo, beats, lastSlot: slot(lastTick), preferred }
+}
 
-  const notes = [...melody].sort(([a], [b]) => a - b)
-  const pitches = notes.map(([, note]) => note.pitch)
+export function initialSelection(file: MidiFile, mode = file.preferred): MidiSelection {
+  if (mode !== 'hands') return { mode }
+  const tracks = [...file.tracks].sort((a, b) => b.meanPitch - a.meanPitch)
+  const namedLeft = tracks.find((t) => /左手|\b(left|lh)\b/i.test(t.name))
+  const right =
+    tracks.find((t) => t !== namedLeft && /右手|\b(right|rh)\b/i.test(t.name)) ??
+    tracks.find((t) => t !== namedLeft)
+  const left = namedLeft ?? tracks.reverse().find((t) => t !== right)
+  return { mode, left: left?.id, right: right?.id }
+}
+
+type Tone = { pitch: number; end: number; hand: string }
+
+// Keep selection separate from parsing. A file spanning more than three octaves
+// can still be used if the player chooses a suitable subset of its tracks.
+export function arrangeMidi(file: MidiFile, selection = initialSelection(file)) {
+  const { mode, track, left, right } = selection
+  if (mode === 'hands' && left !== undefined && left === right)
+    throw new Error('左右手请选择不同音轨')
+  const slots = new Map<number, Map<number, Tone>>()
+  for (const { id, notes } of file.tracks) {
+    const hand = mode !== 'hands' ? '' : id === left ? 'L' : id === right ? 'R' : ''
+    if (mode === 'hands' ? !hand : track !== undefined && track !== id) continue
+    for (const [key, end] of notes) {
+      const start = Math.floor(key / 128)
+      const pitch = key % 128
+      let tones = slots.get(start)
+      if (!tones) {
+        tones = new Map()
+        slots.set(start, tones)
+      }
+      const current = tones.get(pitch)
+      if (current && current.end >= end) continue
+      if (mode === 'melody') {
+        const melody = tones.values().next().value
+        if (melody && melody.pitch > pitch) continue
+        if (melody) tones.clear()
+      }
+      tones.set(pitch, { pitch, end, hand })
+      if (tones.size > 10) throw new Error('同拍超过 10 个音，请减少音轨或选择单声部')
+    }
+  }
+  if (!slots.size) throw new Error('请至少选择一条有音符的音轨')
+  const { beats, tempo, lastSlot } = file
+  const notes = [...slots].sort(([a], [b]) => a - b)
+  const pitches = notes.flatMap(([, tones]) => [...tones.keys()])
   const lower = Math.ceil((48 - Math.min(...pitches)) / 12)
   const upper = Math.floor((83 - Math.max(...pitches)) / 12)
   if (lower > upper) throw new Error('旋律音域过宽，无法整体移入 C3–B5')
@@ -164,17 +238,31 @@ export function readMidi(bytes: Uint8Array): {
       }
     }
   }
-  for (const [i, [start, note]] of notes.entries()) {
-    const pitch = note.pitch + octaves * 12
-    const symbol = names[pitch % 12] + (pitch < 60 ? '-' : pitch >= 72 ? '+' : '')
+  for (const [i, [start, group]] of notes.entries()) {
+    const tones = [...group.values()].sort((a, b) => a.pitch - b.pitch)
+    const labels = tones.map((tone) => {
+      const pitch = tone.pitch + octaves * 12
+      return tone.hand + names[pitch % 12] + (pitch < 60 ? '-' : pitch >= 72 ? '+' : '')
+    })
+    const symbol = labels.length > 1 ? '[' + labels.join(',') + ']' : labels[0]
+    const end = Math.max(...tones.map((tone) => tone.end))
     emit(start)
-    emit(Math.min(note.end, notes[i + 1]?.[0] ?? note.end), symbol)
+    emit(Math.min(end, notes[i + 1]?.[0] ?? end), symbol)
   }
-  emit(Math.ceil(Math.max(cursor, slot(lastTick)) / width) * width)
+  emit(Math.ceil(Math.max(cursor, lastSlot) / width) * width)
 
   const bpm = Math.min(240, Math.max(30, tempo))
-  let info = '已简化为单声部，同拍取最高音，按半拍量化并沿用首个速度。'
+  let info = '已简化为单声部，同拍取最高音。'
+  if (mode !== 'melody') {
+    info = mode === 'hands' ? '左右手按音轨区分。' : 'C4 以下为左手，其余为右手。'
+    info += '和弦共用时值，长音在下一组音起奏时截断。'
+  }
+  info += '按半拍量化并沿用首个速度。'
   if (octaves) info += '整体' + (octaves > 0 ? '升' : '降') + Math.abs(octaves) + '个八度。'
   if (tempo !== bpm) info += '速度已限制为 ' + bpm + ' BPM。'
   return { bpm, beats, bars, info }
+}
+
+export function readMidi(bytes: Uint8Array, selection?: MidiSelection) {
+  return arrangeMidi(parseMidi(bytes), selection)
 }

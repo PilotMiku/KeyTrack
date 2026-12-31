@@ -1,9 +1,22 @@
 import { PianoAudio } from './audio'
 import { InputBus, KeyboardInputAdapter, MidiInputAdapter, type ActiveNote } from './input'
-import { songs, type Song } from './music'
+import { pitchesOf, songs, type Song } from './music'
+import { personalSongs } from './personal'
+import {
+  availableParts,
+  loadPreferences,
+  partScore,
+  PracticeLog,
+  sameScore,
+  savePreferences,
+  type Attempt,
+  type Part,
+} from './practice-data'
 import { Timeline, type Mode, type MeasureLoop } from './timeline'
-import { goodMs, RhythmJudge, type Feedback } from './judge'
-import { notesBetween } from './roll'
+import { goodMs, nearestPitch, RhythmJudge, type Feedback } from './judge'
+import { notesBetween, scrollSpeedRange } from './roll'
+
+const feedbackDuration = 560
 
 export class PracticeSession {
   readonly audio = new PianoAudio()
@@ -22,7 +35,19 @@ export class PracticeSession {
     if (status.state === 'connected') this.audio.bank.prepareMidi()
     this.publish()
   })
-  line = new Timeline(songs[0])
+  score = songs[0]
+  parts: Part[] = ['both']
+  part: Part = 'both'
+  line = new Timeline(this.score)
+  view = '双视图'
+  labels = true
+  unmutedVolume = 0.75
+  readonly log = new PracticeLog()
+  saved = true
+  openReview = () => {}
+  get hasMistakes() {
+    return !!this.log.active?.trouble.length
+  }
   metronome = false
   volume = 0.75
   transpose = 0
@@ -31,10 +56,121 @@ export class PracticeSession {
   wrong = false
   now = performance.now()
   falling = false
-  readonly judge = new RhythmJudge()
+  scrollSpeed = 1
+  edgeEffects = true
+  readonly judge = new RhythmJudge(
+    (feedback) => {
+      const a = this.attempt()
+      if (feedback.kind === 'miss') this.problem(a, feedback.startBeat, feedback.midi)
+      else a.correct++
+    },
+    (beat, expected, actual) => this.problem(this.attempt(), beat, expected, actual),
+  )
   feedback?: Feedback & { time: number }
   countIn = 0
   runStart = 0
+  constructor() {
+    const p = loadPreferences()
+    const song =
+      songs.find((v) => sameScore(v, p)) ?? (p.title && personalSongs().find((v) => sameScore(v, p)))
+    if (song) {
+      this.loadSong(song, p.part, p.mode)
+      this.falling = p.mode !== 'free' && p.falling
+      if (p.loop && p.loop[1] <= this.line.totalMeasures) this.line.setLoop(p.loop)
+      if (p.beat < this.line.totalBeats) this.line.seek(p.beat)
+      if (this.challenge || p.mode === 'wait') this.line.seek(this.note.startBeat)
+    }
+    this.line.speed = p.speed
+    this.line.strict = p.strict
+    this.metronome = p.metronome && this.line.mode !== 'free'
+    this.keyboard.velocity = p.velocity
+    this.volume = p.volume
+    this.unmutedVolume = p.unmutedVolume
+    this.audio.setVolume(this.volume)
+    this.audio.setAmbience(p.ambience)
+    this.midi.setTranspose(p.transpose)
+    this.transpose = p.transpose
+    this.labels = p.labels
+    this.scrollSpeed = p.scrollSpeed
+    this.edgeEffects = p.edgeEffects
+    this.view = p.view
+    this.resetRun()
+  }
+
+  private attempt() {
+    const a: Attempt = this.log.active ?? {
+      title: this.score.title,
+      importId: this.score.importId,
+      part: this.part,
+      mode: this.challenge ? 'rhythm' : 'wait',
+      time: Date.now(),
+      speed: this.line.speed,
+      loop: this.line.loop,
+      complete: false,
+      correct: 0,
+      wrong: 0,
+      miss: 0,
+      score: 0,
+      maxCombo: 0,
+      trouble: [],
+    }
+    this.log.update(a)
+    return a
+  }
+
+  private problem(a: Attempt, start: number, expected: number, actual?: number) {
+    const { loop, start: first, end } = this.line
+    const position = loop ? first + ((start - first) % (end - first)) : start
+    const bar = Math.floor(position / this.beatsPerBar) + 1
+    const last = { bar, beat: (position % this.beatsPerBar) + 1, expected, actual }
+    let row = a.trouble.find((entry) => entry.bar === bar)
+    if (!row) {
+      row = { ...last, wrong: 0, miss: 0 }
+      a.trouble.push(row)
+    }
+    Object.assign(row, last)
+    const field = actual === undefined ? 'miss' : 'wrong'
+    a[field]++
+    row[field]++
+  }
+
+  private syncStats() {
+    const a = this.log.active
+    if (!a) return
+    a.score = this.judge.stats.score
+    a.maxCombo = this.judge.stats.maxCombo
+    if (this.line.ended && this.runStart === 0 && !this.line.loop && !a.complete) {
+      a.complete = true
+      this.log.update(a)
+      this.log.save()
+    }
+  }
+
+  private persist = () => {
+    const { line } = this
+    const prefs = savePreferences({
+      title: this.score.title,
+      importId: this.score.importId,
+      part: this.part,
+      mode: line.mode,
+      falling: this.falling,
+      scrollSpeed: this.scrollSpeed,
+      edgeEffects: this.edgeEffects,
+      beat: line.ended ? line.start : line.beat,
+      loop: line.loop,
+      speed: line.speed,
+      volume: this.volume,
+      unmutedVolume: this.unmutedVolume,
+      ambience: this.audio.ambience,
+      velocity: this.keyboard.velocity,
+      strict: line.strict,
+      transpose: this.transpose,
+      labels: this.labels,
+      view: this.view,
+      metronome: this.metronome,
+    })
+    this.saved = this.log.save() && prefs
+  }
   get challenge() {
     return this.line.mode === 'rhythm'
   }
@@ -50,6 +186,8 @@ export class PracticeSession {
   }
 
   private resetRun() {
+    this.log.active = undefined
+    this.wrong = false
     this.countIn = this.challenge && !this.line.ended ? 2 : 0
     this.runStart = this.line.beat
     this.feedback = undefined
@@ -57,7 +195,6 @@ export class PracticeSession {
   }
 
   toggleRoll() {
-    if (this.challenge) return this.setMode('demo')
     this.falling = !this.falling
     this.publish()
   }
@@ -67,7 +204,7 @@ export class PracticeSession {
     if (!this.line.playing) this.toggle()
   }
 
-  private demoPitch?: number
+  private demoPitches: number[] = []
   private freeBeat = 0
   private frame = 0
   private listeners = new Set<() => void>()
@@ -127,6 +264,17 @@ export class PracticeSession {
 
   mount = () => {
     void this.audio.preload().then(this.publish)
+    if (this.keyboard.velocity !== 90) this.audio.bank.prepareTouch(this.keyboard.velocity)
+    // Coalesce notifications. Never serialize the history on each piano attack.
+    let timer = 0
+    const stopSaving = this.subscribe(() => {
+      if (!timer)
+        timer = window.setTimeout(() => {
+          timer = 0
+          this.persist()
+        }, 800)
+    })
+    window.addEventListener('pagehide', this.persist)
     this.keyboard.start()
     this.midi.start()
     const hide = () => {
@@ -134,9 +282,14 @@ export class PracticeSession {
       this.bus.clear()
       if (this.line.mode === 'free') this.metronome = false
       this.pause()
+      this.persist()
     }
     document.addEventListener('visibilitychange', hide)
     return () => {
+      stopSaving()
+      window.clearTimeout(timer)
+      window.removeEventListener('pagehide', this.persist)
+      this.persist()
       document.removeEventListener('visibilitychange', hide)
       this.keyboard.stop()
       this.midi.stop()
@@ -151,7 +304,13 @@ export class PracticeSession {
     this.advanceTo(note.startTime)
     this.last = note
     this.lastDuration = undefined
-    if (this.line.waiting) this.wrong = !this.line.hit(note.midi)
+    if (this.line.waiting) {
+      const remaining = pitchesOf(this.note).filter((midi) => !this.line.hasHit(midi))
+      this.wrong = !this.line.hit(note.midi)
+      if (this.wrong)
+        this.problem(this.attempt(), this.note.startBeat, nearestPitch(remaining, note.midi), note.midi)
+      else if (remaining.some((midi) => this.line.hasHit(midi))) this.attempt().correct++
+    }
     if (this.challenge && this.line.playing) {
       const beat = this.rollBeat
       this.report(
@@ -163,19 +322,21 @@ export class PracticeSession {
           this.line.strict,
         ),
       )
+      this.syncStats()
     }
     this.publish()
   }
 
   private syncDemo() {
-    if (this.demoPitch !== undefined) this.audio.noteOff(this.demoPitch, 'demo')
-    this.demoPitch = undefined
+    for (const pitch of this.demoPitches) this.audio.noteOff(pitch, 'demo')
+    this.demoPitches = []
     if (this.line.mode === 'demo' && this.line.playing && !this.note.isRest) {
-      this.demoPitch = this.note.pitch
+      this.demoPitches = pitchesOf(this.note)
       // Shape the phrase without changing the timing used by the score.
       const beat = this.note.startBeat % this.beatsPerBar
       const velocity = beat === 0 ? 90 : beat % 1 ? 67 : this.note.durationBeat >= 2 ? 84 : 77
-      this.audio.noteOn(this.note.pitch, velocity, 'demo')
+      const level = Math.round(velocity / this.demoPitches.length ** 0.3)
+      for (const pitch of this.demoPitches) this.audio.noteOn(pitch, level, 'demo')
     }
   }
 
@@ -188,7 +349,7 @@ export class PracticeSession {
     const playing = line.playing
     const feedback = this.feedback
     const count = Math.ceil(this.countIn)
-    if (this.feedback && this.now - this.feedback.time >= 560) this.feedback = undefined
+    if (this.feedback && this.now - this.feedback.time >= feedbackDuration) this.feedback = undefined
     if (line.mode === 'free' && this.metronome) this.freeBeat += dt / this.secondsPerBeat
     const before = this.rollBeat
     const prep = line.playing ? Math.min(this.countIn, dt / this.secondsPerBeat) : 0
@@ -198,6 +359,7 @@ export class PracticeSession {
       const notes = notesBetween(line, before - 1, this.rollBeat + 1)
       this.report(this.judge.tick(this.rollBeat, this.bpm, notes, line.ended))
     }
+    if (playing) this.syncStats()
     const changed = line.index !== index || line.playing !== playing || this.pulse < previous
     if (changed) {
       this.wrong = false
@@ -262,39 +424,77 @@ export class PracticeSession {
     if (mode === 'free' && this.metronome) this.clickBeat()
   }
 
-  selectSong(song: Song) {
-    const next = new Timeline(song)
+  private loadSong(song: Song, part: Part, mode: Mode) {
+    this.score = song
+    this.parts = availableParts(song)
+    this.part = this.parts.includes(part) ? part : 'both'
+    const next = new Timeline(partScore(song, this.part))
     next.strict = this.line.strict
     next.speed = this.line.speed
-    next.mode = this.line.mode
+    next.mode = mode
     this.line = next
+  }
+
+  selectSong(song: Song) {
+    this.loadSong(song, 'both', this.line.mode)
     this.resetRun()
     this.pause()
-    if (next.mode === 'wait') this.toggle()
+    if (this.line.mode === 'wait') this.toggle()
+  }
+
+  setPart(part: Part) {
+    if (part === this.part || !this.parts.includes(part)) return
+    const { loop, mode } = this.line
+    this.loadSong(this.score, part, mode)
+    this.line.setLoop(loop)
+    this.resetRun()
+    this.pause()
+    if (mode === 'wait') this.toggle()
+  }
+
+  repeat(song: Song, attempt: Attempt, bar?: number) {
+    this.loadSong(song, attempt.part, attempt.mode)
+    this.falling = this.challenge
+    this.line.speed = attempt.speed
+    this.line.setLoop(bar ? [bar, bar] : null)
+    this.resetRun()
+    this.toggle()
   }
 
   seek(beat: number) {
     const loop = this.line.loop
     if (loop && (beat < (loop[0] - 1) * this.beatsPerBar || beat >= loop[1] * this.beatsPerBar))
       this.line.setLoop(null)
+    // A manual jump cannot complete a challenge with zero judged notes.
+    if (this.challenge && beat >= this.line.totalBeats)
+      beat = [...this.line.song.notes].reverse().find((n) => !n.isRest)!.startBeat
     this.line.seek(beat)
-    if (this.challenge && !this.line.ended) this.line.seek(this.note.startBeat)
+    if ((this.challenge || this.line.mode === 'wait') && !this.line.ended)
+      this.line.seek(this.note.startBeat)
     this.resetRun()
     this.now = performance.now()
-    this.wrong = false
     this.syncDemo()
     this.publish()
   }
 
   setLoop(range: MeasureLoop | null) {
     this.line.setLoop(range)
-    if (range || this.challenge) this.seek(this.line.beat)
+    if (range || this.challenge || this.line.mode === 'wait') this.seek(this.line.beat)
     else this.publish()
   }
 
   setSpeed(speed: number) {
     this.advanceTo(performance.now())
+    if (this.challenge) this.judge.changeTempo(this.rollBeat, this.bpm)
     this.line.speed = speed
+    this.publish()
+  }
+
+  setScrollSpeed(value: number) {
+    const { min, max } = scrollSpeedRange
+    const speed = Math.min(max, Math.max(min, Math.round(value * 10) / 10))
+    if (!Number.isFinite(speed) || speed === this.scrollSpeed) return
+    this.scrollSpeed = speed
     this.publish()
   }
 
@@ -310,6 +510,7 @@ export class PracticeSession {
   }
 
   setVolume(volume: number) {
+    if (volume > 0) this.unmutedVolume = volume
     this.volume = volume
     this.audio.setVolume(volume)
     this.publish()

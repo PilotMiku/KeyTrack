@@ -6,6 +6,67 @@
       border-color 0.22s,
       color 0.18s;
   }
+  /* Two small, independent layers, clipped to the illustration. The existing
+     artwork fade owns the landscape transform, so the piano never drifts. */
+  main:not(.rolling) .landscape {
+    container-type: size;
+    --petal: #fff9d7;
+    --sunlight: #fff7b2;
+  }
+  .scene[data-art='autumn'] .landscape {
+    --petal: #ff9a42;
+    --sunlight: #ffda88;
+  }
+  main:not(.rolling) .landscape::before,
+  main:not(.rolling) .landscape::after {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    background: currentColor;
+  }
+  main:not(.rolling) .landscape::before {
+    left: 62%;
+    top: 30%;
+    width: clamp(5px, 1.35cqw, 10px);
+    aspect-ratio: 2.2;
+    border-radius: 100% 0;
+    color: var(--petal);
+    box-shadow:
+      -27cqw 12cqh 0 -1px,
+      -14cqw -19cqh 0 0.5px var(--sunlight),
+      8cqw 24cqh 0 -0.5px var(--sunlight),
+      23cqw -6cqh 0 -0.5px,
+      36cqw 16cqh 0 0.5px var(--sunlight);
+    animation: falling-petals 8s -3s ease-in-out infinite;
+  }
+  main:not(.rolling) .landscape::after {
+    left: 55%;
+    top: 74%;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    color: #fffde9;
+    box-shadow:
+      -24cqw -12cqh 0 -0.5px,
+      -11cqw 6cqh 0 0.5px,
+      6cqw -20cqh 0 0.5px,
+      12cqw -6cqh 0 -0.5px,
+      22cqw 13cqh,
+      32cqw -29cqh 0 0.5px,
+      40cqw -3cqh;
+    filter: drop-shadow(0 0 3px var(--sunlight));
+    animation: rising-light 5.5s -2s ease-in-out infinite;
+  }
+  main:not(.rolling) .scene[data-art='moonlight'] .landscape {
+    --sunlight: #a8f5ff;
+    --petal: #fff;
+  }
+  main:not(.rolling) .scene[data-art='moonlight'] .landscape::before {
+    width: 2px;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    animation: rising-light 7s -4s ease-in-out infinite reverse;
+  }
   /* One moving background under the four equally sized mode buttons. */
   .modes {
     position: relative;
@@ -32,18 +93,68 @@
       0 3px 8px #00786438,
       inset 0 1px #ffffff23;
     transform: translateX(calc(var(--step) * (100% + 3px)));
-    transition: transform 0.24s cubic-bezier(0.2, 0.78, 0.25, 1);
+    transition: transform 0.31s cubic-bezier(0.22, 0.84, 0.2, 1.06);
   }
   .modes button[aria-pressed='true'],
   .modes button[aria-pressed='true']:hover {
     background: transparent;
     box-shadow: none;
   }
+  .modes button[aria-pressed='true'] {
+    overflow: hidden;
+  }
+  .modes button[aria-pressed='true']::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(113deg, transparent 30%, #fff4, transparent 70%);
+    animation: mode-gleam 460ms 130ms ease-out both;
+  }
   dialog[open] {
     animation: panel-arrive 0.24s cubic-bezier(0.2, 0.8, 0.25, 1);
   }
   dialog[open][inert]::backdrop {
     animation: veil-out 0.14s ease-in forwards;
+  }
+}
+@keyframes falling-petals {
+  from {
+    opacity: 0;
+    transform: translate(6cqw, -25cqh) rotate(3deg);
+  }
+  35% {
+    opacity: 0.85;
+    transform: translate(-1cqw, 0) rotate(-3deg);
+  }
+  65% {
+    opacity: 0.9;
+    transform: translate(-3cqw, 17cqh) rotate(1deg);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-10cqw, 45cqh) rotate(-5deg);
+  }
+}
+@keyframes rising-light {
+  from {
+    opacity: 0;
+    transform: translate(-2cqw, 13cqh);
+  }
+  42% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(4cqw, -18cqh);
+  }
+}
+@keyframes mode-gleam {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
   }
 }
 @media (max-width: 690px) {

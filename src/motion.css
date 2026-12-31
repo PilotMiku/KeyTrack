@@ -195,6 +195,37 @@
   .modes button[aria-pressed='true'] svg {
     animation: reveal-icon 0.17s ease-out;
   }
+  .transport .play {
+    position: relative;
+  }
+  .transport .play:has(.lucide-pause)::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border: 2px solid var(--green);
+    border-radius: 50%;
+    animation: play-ring 540ms ease-out forwards;
+  }
+  @media (hover: hover) {
+    .library-details,
+    .song h1 svg,
+    nav button svg {
+      transition: transform 220ms cubic-bezier(0.2, 0.85, 0.25, 1);
+    }
+    .library-list .choice:is(:hover, :focus-visible) .library-details {
+      transform: translateX(4px);
+    }
+    .song h1 button:is(:hover, :focus-visible) svg {
+      transform: translateY(3px);
+    }
+    nav button:is(:hover, :focus-visible) svg {
+      transform: translateY(-2px) rotate(-6deg);
+    }
+  }
+  .history-list {
+    animation: reveal-list 180ms ease-out;
+  }
   .labels i {
     transition: background-color 0.16s;
   }
@@ -247,6 +278,16 @@
   }
   .connection.connecting svg {
     animation: turn 1s linear infinite;
+  }
+}
+@keyframes play-ring {
+  from {
+    opacity: 0.65;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.5);
   }
 }
 @keyframes select-view {

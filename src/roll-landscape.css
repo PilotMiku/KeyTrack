@@ -1,0 +1,249 @@
+/* A phone in portrait can still present a landscape keyboard when the
+   browser cannot rotate the viewport. Keep the keys and lanes in one plane. */
+.roll-landscape,
+.roll-landscape body {
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #101e2c;
+}
+.roll-landscape body {
+  min-height: 0;
+}
+.roll-landscape header,
+.roll-landscape .player,
+.roll-landscape .piano-tools {
+  display: none;
+}
+.roll-landscape main.rolling {
+  position: fixed;
+  inset: 0 auto auto 0;
+  display: block;
+  width: 100vmax;
+  height: 100vmin;
+  width: 100dvmax;
+  height: 100dvmin;
+  margin: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  overflow: hidden;
+}
+@media (orientation: portrait) {
+  .roll-landscape main.rolling {
+    transform-origin: top left;
+    transform: rotate(90deg) translateY(-100%);
+    padding: env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)
+      env(safe-area-inset-top);
+  }
+}
+.roll-landscape .piano {
+  container: roll-board / size;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: #101e2c;
+  color: #e6f7fa;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.roll-landscape .roll-header {
+  position: relative;
+  flex: none;
+  flex-wrap: nowrap;
+  height: 52px;
+  padding: 0 12px;
+  gap: 12px;
+  border-bottom: 1px solid #e2fbff21;
+}
+.roll-landscape .exit-landscape,
+.roll-landscape .roll-header .icon {
+  flex: none;
+  min-width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  color: #d1e7eb;
+  background: #c3f7ff12;
+}
+.exit-landscape {
+  padding-inline: 10px;
+  font-size: 13px;
+}
+.roll-title {
+  flex: 0 1 26%;
+  min-width: 0;
+}
+.roll-title strong,
+.roll-title small {
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.roll-title small {
+  color: #a5c2ca;
+  font-size: 11px;
+}
+.roll-landscape .roll-header .roll-title strong {
+  color: inherit;
+  font-size: 15px;
+}
+.roll-progress {
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  background: #66e9cf;
+  transform-origin: left;
+}
+.roll-landscape .cue {
+  order: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  color: #c0d9df;
+}
+.roll-landscape .cue:has(.grade) {
+  flex-shrink: 0;
+  padding-inline: 10px;
+}
+.roll-landscape :is(.grade, .rhythm-score, .combo) {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.roll-landscape .grade,
+.roll-landscape .combo strong {
+  color: #84f6e0;
+}
+.roll-landscape .grade.good {
+  color: #92daff;
+}
+.roll-landscape .grade.miss {
+  color: #ffaca0;
+}
+.roll-landscape .grade small,
+.roll-landscape .combo,
+.roll-landscape .rhythm-score {
+  color: #abc6cd;
+  font-size: 12px;
+  gap: 5px;
+}
+.roll-landscape .rhythm-score strong {
+  color: #fff;
+}
+.roll-landscape .roll-header .icon,
+.roll-landscape .rhythm-score {
+  margin: 0;
+}
+.roll-landscape .roll-header .play {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  color: #0e4039;
+  background: #aeffe6;
+}
+.roll-landscape .fall-field {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+.roll-landscape .rolling .keys {
+  height: clamp(76px, 28%, 150px);
+  flex: none;
+}
+.roll-landscape .white {
+  font-size: 14px;
+  padding-bottom: 16px;
+}
+.roll-landscape .key small {
+  font-size: 10px;
+  bottom: 5px;
+}
+.roll-landscape .fall-note.sharp {
+  left: calc(100% + 0.5px - max(11px, 29.5%));
+  width: max(22px, 59%);
+}
+.roll-landscape .fall-note.sharp b {
+  font-size: 11px;
+}
+.roll-landscape .outer,
+.roll-landscape .pair:has(+ .outer) .black {
+  display: none;
+}
+@container roll-board (width < 700px) {
+  .roll-landscape .roll-header {
+    gap: 6px;
+    padding-inline: 6px;
+  }
+  .roll-landscape .roll-header strong {
+    font-size: 16px;
+  }
+  .roll-landscape .grade {
+    font-size: 14px;
+    gap: 4px;
+  }
+  .roll-landscape .grade:before {
+    inset: -3px -8px;
+  }
+  .roll-landscape .hand-guide {
+    font-size: 11px;
+    gap: 2px;
+  }
+  .roll-landscape .hand-guide span {
+    padding: 0 4px;
+  }
+}
+@container roll-board (width < 650px) {
+  .exit-landscape span {
+    display: none;
+  }
+}
+@container roll-board (width < 520px) {
+  .roll-title,
+  .roll-landscape .grade svg {
+    display: none;
+  }
+}
+@container roll-board (width < 450px) {
+  .roll-landscape .grade small {
+    display: none;
+  }
+}
+@container roll-board (height < 390px) {
+  .roll-landscape .roll-header {
+    height: 44px;
+  }
+  .roll-landscape .block-label {
+    gap: 1px;
+    padding-block: 0;
+  }
+  .roll-landscape .block-label small {
+    font-size: 10px;
+  }
+  .roll-landscape .fall-note:not(.sharp) b {
+    font-size: 13px;
+  }
+  .roll-landscape .result-summary {
+    gap: 4px;
+  }
+  .roll-landscape .result-summary > svg {
+    display: none;
+  }
+  .roll-landscape .result-summary button {
+    padding-block: 8px;
+    margin-top: 2px;
+  }
+}
+@container roll-board (height < 320px) {
+  .roll-landscape .block-label small {
+    display: none;
+  }
+  .roll-landscape .result-summary {
+    flex-flow: row wrap;
+    align-content: center;
+    gap: 8px 16px;
+  }
+  .roll-landscape .result-summary strong {
+    font-size: 16px;
+  }
+  .roll-landscape .result-grades {
+    gap: 12px;
+  }
+}

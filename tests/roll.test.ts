@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { songs } from '../src/music'
+import { songs, type ScoreNote } from '../src/music'
 import { Timeline } from '../src/timeline'
 import { notesBetween } from '../src/roll'
 
@@ -34,4 +34,17 @@ test('roll clips the completed note, leaves rests and never previews beyond the 
     [true],
   )
   assert.deepEqual(notesBetween(line, 48, 54), [])
+})
+
+test('projected chords keep their pitches and hands when wrapping a loop', () => {
+  const chord: ScoreNote = {
+    ...songs[0].notes[0],
+    pitches: [48, 60],
+    hands: ['left', 'right'],
+    durationBeat: 4,
+  }
+  const line = new Timeline({ ...songs[0], notes: [chord] })
+  line.setLoop([1, 1])
+  const notes = notesBetween(line, 3.9, 5)
+  assert.deepEqual(notes, [chord, { ...chord, startBeat: 4 }])
 })

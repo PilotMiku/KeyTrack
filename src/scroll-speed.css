@@ -1,0 +1,199 @@
+/* Anchor the panel inside the score, including the rotated phone layout. */
+.roll-header {
+  position: relative;
+  z-index: 3;
+}
+.scroll-toggle {
+  gap: 5px;
+  color: var(--deep);
+  background: var(--tint);
+  font-size: 13px;
+  font-weight: 550;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 9px;
+}
+.scroll-toggle b {
+  min-width: 4ch;
+  text-align: left;
+}
+.scroll-toggle[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.scroll-toggle[aria-expanded='true'] {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.scroll-panel {
+  --green: #71edd7;
+  --rail: #456072;
+  --paper: #162e41;
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 8px;
+  width: min(300px, 100% - 16px);
+  color: #edfaff;
+  background: linear-gradient(145deg, #1b3a4c, #102034);
+  box-shadow: 0 10px 30px #020b1f55;
+  border: 1px solid #c2fffe38;
+  border-radius: 15px;
+  padding: 8px 12px 12px;
+  font-size: 13px;
+}
+.scroll-heading,
+.scroll-heading span,
+.scroll-slider,
+.scroll-presets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.scroll-heading {
+  font-weight: 600;
+}
+.scroll-heading span svg,
+.scroll-heading b {
+  color: var(--green);
+}
+.scroll-heading b {
+  font-size: 17px;
+}
+.scroll-panel button {
+  color: #e0f4fb;
+  border-radius: 8px;
+  background: #d3feff12;
+  height: 32px;
+}
+.scroll-heading button {
+  color: #b4cfdb;
+  background: transparent;
+  margin-left: auto;
+  font-size: 12px;
+  padding: 0 5px;
+  gap: 4px;
+}
+.scroll-slider {
+  gap: 12px;
+  margin: 4px 0 9px;
+}
+.scroll-slider button {
+  width: 36px;
+  height: 36px;
+}
+.scroll-slider input[type='range'] {
+  height: 36px;
+  touch-action: none;
+}
+.scroll-presets {
+  gap: 4px;
+}
+.scroll-presets button {
+  flex: 1;
+  font-size: 12px;
+  font-weight: 600;
+}
+.scroll-panel button:hover:not(:disabled) {
+  color: #fff;
+  background: #d3feff28;
+}
+.scroll-presets button[aria-pressed='true']:not(:disabled) {
+  background: var(--green);
+  color: #0b403c;
+}
+.scroll-panel small {
+  display: block;
+  color: #afcbd9;
+  margin-top: 10px;
+  font-size: 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .scroll-panel {
+    animation: fade-in 130ms ease-out;
+  }
+}
+@media (max-width: 820px) {
+  .scroll-toggle {
+    height: 30px;
+    padding: 0 6px;
+    gap: 3px;
+    font-size: 12px;
+  }
+  .scroll-toggle svg:last-child {
+    display: none;
+  }
+}
+@media (max-width: 500px) {
+  .scroll-toggle svg,
+  :root:not(.roll-landscape) .roll-header h2 {
+    display: none;
+  }
+}
+.roll-landscape .scroll-speed {
+  order: -1;
+}
+.roll-landscape .exit-landscape {
+  order: -2;
+}
+.roll-landscape .scroll-toggle {
+  color: #9cffe7;
+  background: #6bffdc19;
+  height: 36px;
+  font-size: 13px;
+  padding-inline: 8px;
+}
+.roll-landscape .scroll-toggle:not(:disabled):hover {
+  color: #b6ffef;
+  background: #6bffdc29;
+}
+.roll-landscape .scroll-toggle svg:last-child {
+  display: none;
+}
+.roll-landscape .roll-title {
+  flex-basis: 19%;
+}
+@container (width < 780px) {
+  .roll-landscape .exit-landscape span,
+  .roll-landscape .scroll-toggle svg {
+    display: none;
+  }
+}
+@container (width < 620px) {
+  .roll-landscape .roll-title {
+    display: none;
+  }
+  .roll-landscape .scroll-toggle {
+    font-size: 12px;
+    padding: 0 5px;
+  }
+}
+/* Keep the strike line and the middle keys visible during a live adjustment. */
+@container (height < 510px) {
+  .roll-landscape .scroll-panel {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: min(538px, 100% - 16px);
+    padding: 6px 8px;
+    border-radius: 12px;
+  }
+  .roll-landscape .scroll-heading {
+    order: 1;
+  }
+  .roll-landscape .scroll-panel small,
+  .roll-landscape .scroll-heading span {
+    display: none;
+  }
+  .roll-landscape .scroll-slider {
+    margin: 0;
+    flex: 1;
+    gap: 8px;
+  }
+  .roll-landscape .scroll-presets button {
+    width: 37px;
+    height: 36px;
+  }
+}
+@container (height < 510px) and (width < 506px) {
+  .roll-landscape .scroll-presets {
+    display: none;
+  }
+}

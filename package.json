@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "tsx --test tests/*.test.ts",
-    "test:browser": "node tests/browser.mjs && node tests/rhythm-browser.mjs && node tests/tutorial-browser.mjs && node tests/sampler-browser.mjs"
+    "test:browser": "node tests/browser.mjs && node tests/rhythm-browser.mjs && node tests/practice-browser.mjs && node tests/landscape-browser.mjs && node tests/tutorial-browser.mjs && node tests/sampler-browser.mjs"
   },
   "dependencies": {
     "@audio-samples/piano-mp3-harmonics": "1.0.5",

@@ -21,9 +21,29 @@ import {
 } from 'lucide-react'
 import { scoreWindow } from './score-window'
 import { usePlaybackFrame, usePlaybackReadout } from './playback-frame'
-import { Roll, RollHeader, compactRange } from './roll-view'
-import { hasBlack, midiToJianpu, midiToKeyLabel, pitchName, whitePitches } from './music'
+import {
+  ChallengeControls,
+  HandGuide,
+  Results,
+  ReviewButton,
+  Roll,
+  compactRange,
+  handName,
+  pendingKeys,
+  voicesOf,
+  type Voice,
+} from './roll-view'
+import {
+  hasBlack,
+  midiToJianpu,
+  midiToKeyLabel,
+  pitchName,
+  pitchesOf,
+  whitePitches,
+  type ScoreNote,
+} from './music'
 import type { PracticeSession } from './session'
+import './chords.css'
 
 type Props = { s: PracticeSession }
 
@@ -130,12 +150,14 @@ function HoldMeter({ s }: Props) {
   const { target, line } = s
   const seconds = (target?.durationBeat ?? 1) * s.secondsPerBeat
   const held = s.lastSeconds
+  const last = s.last
   const match =
     target &&
-    !target.isRest &&
-    s.last &&
+    last &&
     !s.wrong &&
-    (target.pitch === s.last.midi || (!line.strict && (s.last.midi - target.pitch) % 12 === 0))
+    pitchesOf(target).some(
+      (pitch) => pitch === last.midi || (!line.strict && (last.midi - pitch) % 12 === 0),
+    )
   const manual = match && !s.challenge && !line.playing && s.lastDuration === undefined
   const progress = manual ? Math.min(1, held / seconds) : line.progress
   const track = useRef<HTMLElement>(null)
@@ -149,6 +171,7 @@ function HoldMeter({ s }: Props) {
       <div className="meter">
         <Timer size={17} />
         {line.ended ? '全曲完成' : '自由弹奏'}
+        {line.ended && line.mode === 'wait' && !s.falling && <ReviewButton s={s} />}
         {!line.ended && s.last && ' · 按键时长 ' + held.toFixed(2) + ' 秒'}
       </div>
     )
@@ -157,9 +180,9 @@ function HoldMeter({ s }: Props) {
       <Timer size={17} />
       <span className="prompt">
         {s.wrong
-          ? '请按 ' + target.key
+          ? '请按 ' + pendingKeys(s)
           : line.waiting
-            ? '等待 ' + target.key
+            ? '等待 ' + pendingKeys(s)
             : target.isRest
               ? '休止'
               : s.challenge
@@ -177,8 +200,62 @@ function HoldMeter({ s }: Props) {
   )
 }
 
+function ScoreButton({ s, note, fill }: Props & { note: ScoreNote; fill: React.Ref<HTMLElement> }) {
+  const { line, target, view } = s
+  const current = target === note
+  const done = note.startBeat < line.beat && !current && line.mode !== 'free'
+  const voices = note.isRest ? [{ ...note, hand: undefined }] : voicesOf(note).reverse()
+  const text = note.isRest
+    ? '休止'
+    : voices.map((v) => handName(v.hand) + pitchName(v.pitch) + ' · ' + v.key).join(' + ')
+  const label = text + ' · ' + note.durationBeat + ' 拍'
+  // Map the printed measure back to this pass through an A–B loop.
+  const inLoop = note.startBeat >= line.start && note.startBeat < line.end
+  const length = line.end - line.start
+  const pass = line.loop ? Math.round((line.continuousBeat - line.beat) / length) : 0
+  const onset = note.startBeat + pass * length
+  const state = current ? 'current' : done ? 'done' : ''
+  return (
+    <button
+      className={'note ' + state + (note.isRest ? ' rest' : voices.length > 1 ? ' chord' : '')}
+      aria-current={current}
+      aria-label={label}
+      title={label}
+      onClick={() => s.seek(note.startBeat)}
+    >
+      {current && (
+        <span className="fill-clip">
+          <i ref={fill} className="fill" />
+        </span>
+      )}
+      {voices.map(({ pitch, hand, key, jianpu }) => {
+        const result = s.challenge && inLoop
+          ? s.judge.status(onset, pitch)
+          : current && line.hasHit(pitch)
+            ? 'accepted'
+            : undefined
+        const octave = pitch >= 72 ? 'high' : pitch >= 0 && pitch < 60 ? 'low' : undefined
+        return (
+          <span
+            className="printed-pitch"
+            key={pitch}
+            data-midi={pitch}
+            data-hand={hand}
+            data-status={result}
+          >
+            {view !== '键盘谱' && (
+              <strong className={octave}>{jianpu.replace(/[\u0307\u0323]/g, '')}</strong>
+            )}
+            {view !== '简谱' && <kbd>{key}</kbd>}
+          </span>
+        )
+      })}
+    </button>
+  )
+}
+
 export function Score({ s }: Props) {
-  const [view, setView] = useState('双视图')
+  const { view } = s
   const [capacity, setCapacity] = useState(pageLength)
   const [reduced, setReduced] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
   const drag = useRef<{ x: number; beat: number; id: number; resume: boolean; moving: boolean } | null>(
@@ -204,7 +281,13 @@ export function Score({ s }: Props) {
   const { line, beatsPerBar: beats } = s
   useLayoutEffect(() => stopTransition, [line, line.playing, reduced])
   const paged = reduced || line.mode === 'free'
-  const windowAtBeat = () => scoreWindow(line.beat / beats, line.totalMeasures, capacity, paged)
+  const voices = useMemo(
+    () => Math.max(1, ...line.song.notes.map((n) => n.pitches?.length ?? 1)),
+    [line.song],
+  )
+  const annotated = useMemo(() => line.song.notes.some((n) => n.hands || n.pitches), [line.song])
+  const visible = voices > 1 ? Math.max(1, capacity / 2) : capacity
+  const windowAtBeat = () => scoreWindow(line.beat / beats, line.totalMeasures, visible, paged)
   const { start, size, end } = windowAtBeat()
   const bars = useMemo(() => {
     const groups = Array.from({ length: line.totalMeasures }, () => [] as typeof line.song.notes)
@@ -245,7 +328,8 @@ export function Score({ s }: Props) {
   }
   function switchView(next: string) {
     if (view === next) return
-    setView(next)
+    s.view = next
+    s.publish()
     reveal(next === '简谱' ? '0 -6px' : '0 6px')
   }
   function turnPage(direction: -1 | 1) {
@@ -294,7 +378,10 @@ export function Score({ s }: Props) {
   const page = Math.floor((s.measure - 1) / size) * size
   const beat = Math.floor(line.beat) % beats
   return (
-    <section className="card score">
+    <section
+      className={'card score' + (voices > 1 ? ' polyphonic' : '')}
+      style={{ '--voices': voices } as CSSProperties}
+    >
       <div className="bar">
         <h2>
           <ListMusic />
@@ -321,6 +408,15 @@ export function Score({ s }: Props) {
           )}
         </div>
       </div>
+      {s.challenge ? (
+        !line.ended && (
+          <div className="score-challenge">
+            <ChallengeControls s={s} horizontal />
+          </div>
+        )
+      ) : annotated && (
+        <HandGuide s={s} />
+      )}
       <div
         className="staff"
         key={line.song.title}
@@ -349,51 +445,18 @@ export function Score({ s }: Props) {
               >
                 <div className="measure-label">{String(bar + 1).padStart(2, '0')}</div>
                 <div className="notes">
-                  {notes.map((n) => {
-                    const current = s.target === n
-                    const done = n.startBeat < line.beat && !current && line.mode !== 'free'
-                    const state = current ? 'current' : done ? 'done' : ''
-                    const text = n.isRest ? '休止' : pitchName(n.pitch) + ' · ' + n.key
-                    const label = text + ' · ' + n.durationBeat + ' 拍'
-                    return (
-                      <div
-                        key={n.startBeat}
-                        className={'slot' + (n.durationBeat < 1 ? ' half' : '')}
-                        style={{
-                          width: (n.durationBeat / beats) * 100 + '%',
-                          paddingInline: n.durationBeat * 3,
-                        }}
-                      >
-                        <button
-                          className={'note ' + state + (n.isRest ? ' rest' : '')}
-                          aria-current={current}
-                          aria-label={label}
-                          title={label}
-                          onClick={() => s.seek(n.startBeat)}
-                        >
-                          {current && (
-                            <span className="fill-clip">
-                              <i ref={fill} className="fill" />
-                            </span>
-                          )}
-                          {view !== '键盘谱' && (
-                            <strong
-                              className={
-                                n.pitch >= 72
-                                  ? 'high'
-                                  : n.pitch >= 0 && n.pitch < 60
-                                    ? 'low'
-                                    : undefined
-                              }
-                            >
-                              {n.jianpu.replace(/[\u0307\u0323]/g, '')}
-                            </strong>
-                          )}
-                          {view !== '简谱' && <kbd>{n.key}</kbd>}
-                        </button>
-                      </div>
-                    )
-                  })}
+                  {notes.map((n) => (
+                    <div
+                      key={n.startBeat}
+                      className={'slot' + (n.durationBeat < 1 ? ' half' : '')}
+                      style={{
+                        width: (n.durationBeat / beats) * 100 + '%',
+                        paddingInline: n.durationBeat * 3,
+                      }}
+                    >
+                      <ScoreButton s={s} note={n} fill={fill} />
+                    </div>
+                  ))}
                 </div>
               </div>
             )
@@ -401,6 +464,7 @@ export function Score({ s }: Props) {
         </div>
         {s.target && <div className="score-cursor" ref={cursor} aria-hidden="true" />}
       </div>
+      {s.challenge && line.ended && <Results s={s} />}
       <div className="bar under">
         <HoldMeter s={s} />
         <div className="pages">
@@ -427,7 +491,7 @@ function KeyProgress({ s, midi }: Props & { midi: number }) {
   const bar = useRef<HTMLElement>(null)
   usePlaybackFrame(s, () => {
     const held = s.bus.activeNotes.get(midi)
-    const duration = s.target?.pitch === midi && !s.countIn ? s.note.durationBeat : 1
+    const duration = s.target && pitchesOf(s.target).includes(midi) && !s.countIn ? s.note.durationBeat : 1
     const progress = held
       ? Math.min(1, (s.now - held.startTime) / 1000 / s.secondsPerBeat / duration)
       : s.line.progress
@@ -439,11 +503,12 @@ function KeyProgress({ s, midi }: Props & { midi: number }) {
 function Key({
   s,
   midi,
-  labels,
+  voice,
   black = false,
-}: Props & { midi: number; labels: boolean; black?: boolean }) {
+}: Props & { midi: number; voice?: Voice; black?: boolean }) {
   const held = s.bus.activeNotes.get(midi)
-  const target = s.target?.pitch === midi && s.countIn === 0
+  const target = voice !== undefined
+  const accepted = target && s.line.hasHit(midi)
   const label = midiToKeyLabel(midi)
   function press(e: PointerEvent<HTMLButtonElement>) {
     if (e.button !== 0) return
@@ -458,6 +523,8 @@ function Key({
         'key ' + (black ? 'black' : 'white') + (target ? ' target' : '') + (held ? ' held' : '')
       }
       data-pitch={midi}
+      data-hand={voice?.hand}
+      data-accepted={accepted || undefined}
       aria-pressed={!!held}
       aria-label={pitchName(midi) + ' ' + label}
       title={pitchName(midi) + ' · ' + label}
@@ -470,7 +537,7 @@ function Key({
       {(held || (target && s.line.playing)) && <KeyProgress s={s} midi={midi} />}
       {!black && (
         <>
-          {labels && <span>{label}</span>}
+          {s.labels && <span>{label}</span>}
           {midi % 12 === 0 && <small>{pitchName(midi)}</small>}
         </>
       )}
@@ -484,16 +551,17 @@ function LastDuration({ s }: Props) {
 }
 
 export function VirtualPiano({ s }: Props) {
-  const [labels, setLabels] = useState(true)
-  const [previous, setPrevious] = useState(0.75)
   const { last } = s
   const keys = useRef<HTMLDivElement>(null)
   const compact = useMemo(() => compactRange(s.line.song), [s.line.song])
+  const chords = useMemo(() => s.line.song.notes.some((n) => (n.pitches?.length ?? 0) > 1), [s.line.song])
+  const fit = s.falling || (chords && s.line.mode !== 'free')
+  const voices = s.target && !s.countIn ? voicesOf(s.target) : []
   const follow = s.target?.pitch
   useLayoutEffect(() => {
     const strip = keys.current!
     function center() {
-      if (s.falling) {
+      if (fit) {
         strip.scrollLeft = 0
         return
       }
@@ -504,10 +572,11 @@ export function VirtualPiano({ s }: Props) {
     center()
     window.addEventListener('resize', center)
     return () => window.removeEventListener('resize', center)
-  }, [s.falling])
+  }, [fit])
   useLayoutEffect(() => {
     const strip = keys.current!
     function reveal() {
+      if (fit) return
       const pitch = follow ?? (last?.source !== 'pointer' ? last?.midi : undefined)
       if (pitch === undefined || strip.scrollWidth <= strip.clientWidth) return
       const key = strip.querySelector<HTMLElement>('[data-pitch="' + pitch + '"]')
@@ -520,10 +589,10 @@ export function VirtualPiano({ s }: Props) {
     reveal()
     window.addEventListener('resize', reveal)
     return () => window.removeEventListener('resize', reveal)
-  }, [follow, last])
+  }, [fit, follow, last])
   return (
-    <section className="card piano">
-      {s.falling && <RollHeader s={s} />}
+    <section className={'card piano' + (fit && !s.falling ? ' chord-piano' : '')}>
+      {s.falling && <Roll s={s} compact={compact} />}
       <div className="bar piano-tools">
         {s.falling ? (
           <HoldMeter s={s} />
@@ -557,7 +626,14 @@ export function VirtualPiano({ s }: Props) {
                 ? '音源加载中'
                 : '合成备用音色'}
           </span>
-          <button className="labels" aria-pressed={labels} onClick={() => setLabels(!labels)}>
+          <button
+            className="labels"
+            aria-pressed={s.labels}
+            onClick={() => {
+              s.labels = !s.labels
+              s.publish()
+            }}
+          >
             <Keyboard size={18} />
             键位提示
             <i />
@@ -566,10 +642,7 @@ export function VirtualPiano({ s }: Props) {
           <div className="volume">
             <button
               title={s.volume ? '静音' : '取消静音'}
-              onClick={() => {
-                if (s.volume) setPrevious(s.volume)
-                s.setVolume(s.volume ? 0 : previous)
-              }}
+              onClick={() => s.setVolume(s.volume ? 0 : s.unmutedVolume)}
             >
               {s.volume ? <Volume2 size={20} /> : <VolumeX size={20} />}
             </button>
@@ -577,12 +650,13 @@ export function VirtualPiano({ s }: Props) {
           </div>
         </div>
       </div>
-      {s.falling && <Roll s={s} compact={compact} />}
       <div className="keys" ref={keys}>
         {whitePitches.map((midi) => (
-          <div key={midi} className={s.falling && !compact.includes(midi) ? 'pair outer' : 'pair'}>
-            <Key s={s} midi={midi} labels={labels} />
-            {hasBlack(midi) && <Key s={s} midi={midi + 1} black labels={labels} />}
+          <div key={midi} className={fit && !compact.includes(midi) ? 'pair outer' : 'pair'}>
+            <Key s={s} midi={midi} voice={voices.find((v) => v.pitch === midi)} />
+            {hasBlack(midi) && (
+              <Key s={s} midi={midi + 1} black voice={voices.find((v) => v.pitch === midi + 1)} />
+            )}
           </div>
         ))}
       </div>

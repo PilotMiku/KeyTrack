@@ -1158,11 +1158,15 @@ kbd {
     display: inline-block;
   }
 }
+@media (max-width: 420px) {
+  .options button svg {
+    display: none;
+  }
+}
 @media (max-width: 380px) {
   .wrap {
     width: calc(100% - 16px);
   }
-  .options button svg,
   .level {
     display: none;
   }

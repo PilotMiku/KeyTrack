@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readMidi } from '../src/midi-file'
+import { arrangeMidi, initialSelection, parseMidi, readMidi } from '../src/midi-file'
 
 // Tiny synthetic events only. One quarter note is 96 ticks.
 const end = [0, 0xff, 0x2f, 0]
@@ -43,6 +43,38 @@ test('format 1 merges tracks by quantized onset, ignores drums and truncates ove
   assert.equal(bpm, 100)
   assert.equal(beats, 3)
   assert.deepEqual(bars, ['1+ 2 0'])
+})
+
+test('choose tracks after parsing, omit drums, preserve chords and allow crossed hands', () => {
+  const name = (title: string) => [0, 0xff, 3, title.length, ...new TextEncoder().encode(title)]
+  const bytes = file(
+    [...meter(3), ...tempo(600000)],
+    [0, 0x99, 60, 100, 96, 60, 0],
+    [...name('RH'), ...note(48)],
+    [...name('LH'), 1, 0x91, 64, 80, 1, 67, 80, 94, 64, 0, 0, 67, 0],
+    note(100),
+  )
+  const source = parseMidi(bytes)
+  assert.deepEqual(source.tracks.map((t) => t.id), [2, 3, 4])
+  assert.deepEqual(initialSelection(source, 'hands'), { mode: 'hands', left: 3, right: 2 })
+  assert.deepEqual(arrangeMidi(source).bars, ['3+ 0:2'])
+  assert.throws(() => arrangeMidi(source, { mode: 'chords' }), /音域/)
+  const hands = arrangeMidi(source, initialSelection(source, 'hands'))
+  assert.equal(hands.bpm, 100)
+  assert.deepEqual(hands.bars, ['[R1-,L3,L5] 0:2'])
+  assert.deepEqual(arrangeMidi(source, { mode: 'chords', track: 3 }).bars, ['[3,5] 0:2'])
+  assert.deepEqual(arrangeMidi(source, { mode: 'melody', track: 3 }).bars, ['5 0:2'])
+  assert.deepEqual(arrangeMidi(source, { mode: 'hands', left: 2 }).bars, ['L1- 0:2'])
+  assert.throws(() => arrangeMidi(source, { mode: 'hands' }), /至少选择/)
+  assert.throws(() => arrangeMidi(source, { mode: 'hands', left: 2, right: 2 }), /不同音轨/)
+})
+
+test('identical attacks merge, and a dense file can still be imported in melody mode', () => {
+  const bytes = file(note(60), note(60), note(64), note(67))
+  assert.deepEqual(readMidi(bytes, { mode: 'chords' }).bars, ['[1,3,5] 0:3'])
+  const dense = file(...Array.from({ length: 11 }, (_, i) => note(60 + i)))
+  assert.throws(() => readMidi(dense, { mode: 'chords' }), /10 个音/)
+  assert.deepEqual(readMidi(dense).bars, ['♯6 0:3'])
 })
 
 test('crossing bar lines splits notes; one octave shift applies to the entire melody', () => {

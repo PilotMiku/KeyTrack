@@ -1,6 +1,11 @@
 import type { ScoreNote } from './music'
 import type { Timeline } from './timeline'
 
+export const scrollSpeedRange = { min: 0.5, max: 4, step: 0.1 }
+
+// One screen spans six beats at 1×. Only the vertical scale changes.
+export const visibleBeats = (speed: number) => 6 / speed
+
 // Project the score onto one continuous lane, including previews across A–B.
 // The visualizer and judge use the same startBeat for each occurrence.
 export function notesBetween(line: Timeline, from: number, to: number) {

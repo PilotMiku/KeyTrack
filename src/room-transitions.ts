@@ -16,7 +16,7 @@ export function useRoomTransitions(s: PracticeSession, focused: boolean) {
     if (!root.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return
 
     const animations: Animation[] = []
-    function enter(selector: string, from: string, stagger = 0) {
+    function enter(selector: string, from = '0 0', stagger = 0) {
       root.querySelectorAll(selector).forEach((element, i) => {
         animations.push(
           element.animate(
@@ -36,14 +36,18 @@ export function useRoomTransitions(s: PracticeSession, focused: boolean) {
     }
 
     if (!before) {
-      enter('.card', '0 10px', 34)
+      enter('.player', '0 8px')
+      enter('.score, .piano', '0 0', 60)
     } else if (line !== before.line) {
-      enter('.song, .meta', '14px 0', 24)
-      enter(falling ? '.fall-note, .fall-rest' : '.measure', '12px 0', 22)
+      enter('.song, .meta', '0 9px', 42)
+      // Fade the new notation in place, keeping every note aligned with its
+      // key even if a song is started immediately from the library.
+      enter(falling ? '.fall-scroll' : '.measure', '0 0', 24)
     } else if (focused !== before.focused || falling !== before.falling) {
-      enter('.card', focused || falling ? '0 12px' : '0 -10px', 30)
+      enter('.player', focused || falling ? '0 8px' : '0 -6px')
+      enter('.score, .piano', '0 0', 30)
     } else if (mode !== before.mode) {
-      enter('.controls, .score, .roll-header, .piano-tools', '0 6px', 18)
+      enter('.controls, .score > .bar, .roll-header, .piano-tools', '0 4px', 18)
     }
     return () => animations.forEach((animation) => animation.cancel())
   }, [line, line.playing, mode, falling, focused])

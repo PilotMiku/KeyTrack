@@ -79,6 +79,7 @@ export class InputBus {
 export class KeyboardInputAdapter implements InputAdapter {
   velocity = 90
   onEscape?: () => void
+  onScrollStep?: (direction: -1 | 1) => void
   private readonly bus: InputBus
   private readonly onSpace: () => void
   private readonly notesByCode = new Map<string, number>()
@@ -100,6 +101,11 @@ export class KeyboardInputAdapter implements InputAdapter {
     const target = event.target as HTMLElement | null
     if (target?.isContentEditable || target?.closest?.('input, select, textarea, [role="textbox"]'))
       return
+    if (this.onScrollStep && (event.code === 'BracketLeft' || event.code === 'BracketRight')) {
+      event.preventDefault()
+      this.onScrollStep(event.code === 'BracketLeft' ? -1 : 1)
+      return
+    }
     const virtualPitch = target?.dataset?.pitch
     if (virtualPitch && (event.code === 'Enter' || (event.code === 'Space' && this.navigating))) {
       event.preventDefault()

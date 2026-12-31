@@ -41,6 +41,22 @@ try {
   const score = () => number('.rhythm-score strong')
   const first = $('.fall-note[data-beat="0"]')
   const space = () => page.keyboard.press('Space')
+  // Read the rendered pixels on both edges. A positive red-blue balance is gold,
+  // a negative balance is blue. Disabled effects may unmount or clear the canvas.
+  const edges = () => $('.fall-field canvas.edge-fx').evaluateAll((canvases) =>
+    canvases.flatMap((canvas) => {
+      const { width, height } = canvas
+      if (!width || !height) return []
+      const { data } = canvas.getContext('2d').getImageData(0, 0, width, height)
+      let balance = 0
+      let alpha = 0
+      for (let i = 0; i < data.length; i += 4) {
+        balance += (data[i] - data[i + 2]) * data[i + 3]
+        alpha += data[i + 3]
+      }
+      return alpha ? [Math.sign(balance)] : []
+    }),
+  )
   // The test clock ticks every 16 ms. Track a single element while the
   // visible note window is replaced at a beat or measure boundary.
   async function checkMotion(marker, axis, expectedStep) {
@@ -88,10 +104,23 @@ try {
   assert.equal(await $('.spark.perfect .ripple').count(), 1)
   assert.equal(await $('.spark.perfect .perfect-star').count(), 1)
   assert.equal(await $('.perfect-label').innerText(), 'Perfect')
+  await page.clock.runFor(160)
+  assert.deepEqual(await edges(), [1, 1], 'Perfect lights both edges gold')
+  const edge = await $('.edge-fx').first().boundingBox()
+  assert.ok(edge.width <= field.width * 0.15 && edge.height <= field.height * 0.6, 'effects stay in the corners')
+  await page.screenshot({ path: 'test-results/edge-perfect.png' })
   await space()
+  assert.deepEqual(await edges(), [], 'pausing clears both edges')
+  const beforeSwitch = await position()
+  await title('切换到横向谱').click()
+  assert.equal(await button('下落挑战').getAttribute('aria-pressed'), 'true')
+  assert.equal(await score(), 100)
+  assert.equal(await position(), beforeSwitch)
+  await button('下落谱').click()
+  assert.equal(await combo(), 1)
   await space()
   assert.equal(await $('.perfect-burst, .perfect-label').count(), 0, 'resume must not replay a hit')
-  await page.clock.runFor(beat)
+  await page.clock.runFor(beat - 160)
   await page.keyboard.up('a')
   const second = $('.keys [data-pitch="64"]')
   await second.scrollIntoViewIfNeeded()
@@ -104,6 +133,7 @@ try {
   assert.equal(await score(), 200, 'two on-time attacks')
   await page.clock.runFor(180)
   assert.equal(await $('.cue').innerText(), 'Miss')
+  assert.deepEqual(await edges(), [], 'Miss has no reward effect')
   assert.equal(await $('.spark.miss').count(), 1)
   assert.equal(await $('.perfect-burst, .perfect-label').count(), 0)
   await page.clock.runFor(beat - 180)
@@ -151,15 +181,25 @@ try {
   assert.equal(await score(), 165)
   assert.equal(await combo(), 2)
   assert.match(await $('.cue').innerText(), /Good.*晚/s)
+  assert.equal(await $('.good-label').innerText(), 'Good')
   assert.equal(await $('.spark.good .particles').count(), 1)
   assert.equal(await $('.perfect-burst, .perfect-label').count(), 0)
+  await page.clock.runFor(160)
+  assert.deepEqual(await edges(), [-1, -1], 'Good lights both edges blue')
+  await page.screenshot({ path: 'test-results/edge-good.png' })
+  await page.clock.runFor(256)
+  assert.deepEqual(await edges(), [], 'the edge animation fades early')
+  assert.match(await $('.cue').innerText(), /Good.*晚/s, 'the timing readout stays visible after the animation')
   await page.clock.fastForward(beat * 51)
   assert.equal(await number('.result-grades .perfect b'), 1)
   assert.equal(await number('.result-grades .good b'), 1)
 
   await title('切换到横向谱').click()
+  assert.equal(await button('下落挑战').getAttribute('aria-pressed'), 'true')
+  assert.equal(await number('.result-grades .perfect b'), 1)
+  assert.equal(await number('.result-grades .good b'), 1)
+  await button('示范播放').click()
   await $('.note.current').waitFor()
-  assert.equal(await button('示范播放').getAttribute('aria-pressed'), 'true')
   await button('下落谱').click()
   await first.waitFor()
   const voices = await page.evaluate(() => window.voices)
@@ -186,8 +226,84 @@ try {
   const anchor = (await cursor.boundingBox()).x
   await checkMotion(bar, 'x', (-16 * (await bar.boundingBox()).width) / (4 * beat))
   assert.ok(Math.abs((await cursor.boundingBox()).x - anchor) < 0.1, 'stable cursor across bars')
+  await button('下落挑战').click()
+  await button('练习设置').click()
+  await page.getByLabel('下落谱特效').selectOption('keys')
+  await button('完成').click()
+  await button('开始挑战').click()
+  await page.clock.runFor(beat * 2)
+  await page.keyboard.press('a')
+  await page.clock.runFor(160)
+  assert.equal(await score(), 100)
+  assert.equal(await $('.spark.perfect').count(), 1)
+  assert.deepEqual(await edges(), [], 'keys-only mode retains the local hit but skips edge effects')
+  await page.reload()
+  await button('练习设置').click()
+  assert.equal(await page.getByLabel('下落谱特效').inputValue(), 'keys')
+  await page.getByLabel('下落谱特效').selectOption('full')
+  await button('完成').click()
+  await button('曲库').click()
+  await $('.choice').filter({ hasText: '双手和弦练习' }).click()
+  await button('开始挑战').click()
+  for (let pass = 0; pass < 2; pass++) {
+    if (pass) await title('重新开始').click()
+    await page.clock.runFor(1670)
+    await page.keyboard.press('z')
+    await page.clock.runFor(36)
+    await page.keyboard.press('d')
+    await page.keyboard.press('g')
+    await page.clock.runFor(100)
+    assert.equal(await score(), 300)
+    assert.deepEqual(await edges(), [1, 1], 'the opening chord lights both edges even after a restart')
+    assert.equal(await $('.edge-fx').count(), 2)
+  }
+
+  // At 72 BPM the second chord still lands two beats after the first, even at 2× scroll.
+  const adjust = button('调整下落流速')
+  const rate = page.getByRole('slider', { name: '下落流速', exact: true })
+  const upcoming = $('.fall-note[data-beat="2"][data-midi="48"]')
+  const beforeRate = await upcoming.boundingBox()
+  const { y, height } = await $('.hit-line').boundingBox()
+  const hitLine = y + height
+  await adjust.click()
+  assert.equal(await rate.inputValue(), '1')
+  await button('提高流速').click()
+  assert.equal(await rate.inputValue(), '1.1')
+  await button('重置流速').click()
+  assert.equal(await rate.inputValue(), '1')
+  await rate.fill('2')
+  await adjust.click()
+  assert.equal(await combo(), 3)
+  assert.equal(await score(), 300)
+  assert.equal(await page.getByLabel('播放速度').inputValue(), '1')
+  const afterRate = await upcoming.boundingBox()
+  // The numeric scrubber is throttled. Use the block's actual distance to
+  // the strike line to verify the visible clock didn't jump during the change.
+  const distance = (box) => hitLine - box.y - box.height
+  assert.ok(Math.abs(afterRate.height - 2 * beforeRate.height) < 0.1)
+  assert.ok(Math.abs(distance(afterRate) - 2 * distance(beforeRate)) < 0.1)
+  const chordBeat = 60_000 / 72
+  await checkMotion(upcoming, 'y', ((await $('.fall-field').boundingBox()).height * 16) / (3 * chordBeat))
+  await page.clock.runFor(Math.round(4 * chordBeat) - (1670 + 36 + 100 + 160))
+  await page.keyboard.press('z')
+  assert.equal(await score(), 400)
+  assert.equal(await combo(), 4)
+  await page.reload()
+  await adjust.click()
+  assert.equal(await rate.inputValue(), '2', 'scroll speed survives reload')
+  await page.keyboard.press('Escape')
+  assert.equal(await rate.count(), 0)
+  await page.keyboard.press(']')
+  assert.equal(await $('.scroll-toggle b').innerText(), '2.1×')
+  await page.keyboard.press('[')
+  await adjust.click()
+  assert.equal(await rate.inputValue(), '2')
+  await rate.fill('0.5')
+  assert.ok(await button('降低流速').isDisabled())
+  await rate.fill('4')
+  assert.ok(await button('提高流速').isDisabled())
   assert.deepEqual(errors, [])
-  console.log('PASS · 下落对齐、倒数、键鼠判定、时值、漏键、暂停、跳转、结算、重试、示范与等待')
+  console.log('PASS · 下落对齐、独立流速、键鼠判定、双色特效与开关、时值、漏键、暂停、跳转、结算、重试、示范与等待')
 } finally {
   await browser?.close()
   await server.close()

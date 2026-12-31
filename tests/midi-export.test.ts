@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { defineSong, songs, type Song } from '../src/music'
+import { defineSong, handsOf, pitchesOf, songs, type Song } from '../src/music'
 import { MIDI_PPQ, encodeMidi, midiFileName } from '../src/midi-export'
-import { readMidi } from '../src/midi-file'
+import { parseMidi, readMidi } from '../src/midi-file'
 
 type Event = { tick: number; status: number; data: number[] }
 
@@ -46,7 +46,9 @@ function parse(bytes: Uint8Array) {
 }
 
 const shape = (song: Song) =>
-  song.notes.filter((note) => !note.isRest).map((n) => [n.pitch, n.startBeat, n.durationBeat])
+  song.notes.filter((note) => !note.isRest).map((n) => [
+    pitchesOf(n), handsOf(n), n.startBeat, n.durationBeat,
+  ])
 const beats = (song: Song) => song.notes.reduce((sum, note) => sum + note.durationBeat, 0)
 
 test('encodes a format 0 file with title, tempo, meter and piano program', () => {
@@ -73,6 +75,30 @@ test('note on and off events follow beat positions and rests become gaps', () =>
       { tick: (note.startBeat + note.durationBeat) * 480, status: 0x80, data: [note.pitch, 0] },
     ])
   assert.deepEqual(notes, expected)
+})
+
+test('format 0 chords attack and release together and keep all pitches on re-import', () => {
+  const song = defineSong('和弦', 80, [4, 4], ['0 [1,3,5]:2 0'])
+  const bytes = encodeMidi(song)
+  const { events, format } = parse(bytes)
+  assert.equal(format, 0)
+  for (const [status, tick] of [[0x90, 480], [0x80, 1440]]) {
+    const group = events.filter((e) => e.status === status)
+    assert.deepEqual(group.map((e) => e.data[0]), [60, 64, 67])
+    assert.ok(group.every((e) => e.tick === tick))
+  }
+  assert.deepEqual(readMidi(bytes).bars, ['0 [1,3,5]:2 0'])
+})
+
+test('format 1 splits hands without changing rests, pitch order or crossed assignments', () => {
+  const bars = ['0 [R1-,L3,R5]:2 L1+', 'R5:0.5 0:3.5']
+  const bytes = encodeMidi(defineSong('分手', 88, [4, 4], bars))
+  assert.equal(bytes[9], 1)
+  assert.equal(bytes[11], 3)
+  const file = parseMidi(bytes)
+  assert.deepEqual(file.tracks.map((track) => track.name), ['Right Hand', 'Left Hand'])
+  assert.deepEqual(readMidi(bytes).bars, bars)
+  assert.deepEqual(readMidi(bytes, { mode: 'hands', left: 2 }).bars, ['0 L3:2 L1+', '0:4'])
 })
 
 test('every library score survives export and re-import through readMidi', () => {

@@ -1,4 +1,5 @@
-import type { Song } from './music'
+import { pitchesOf, type Song } from './music'
+import { matchPitch } from './judge'
 
 export type Mode = 'free' | 'demo' | 'wait' | 'rhythm'
 export type MeasureLoop = [number, number] // 1-based, inclusive
@@ -17,9 +18,11 @@ export class Timeline {
   speed = 1
   strict = true
   loop: MeasureLoop | null = null
-  private accepted = false
+  private accepted = new Set<number>()
   private lap = 0
-  private tail: number | null = null
+  private tail = 0
+  private lastElapsedMs = 0
+  private inGrace = false
 
   constructor(song: Song) {
     this.song = song
@@ -30,7 +33,7 @@ export class Timeline {
   }
 
   get ended() {
-    return this.beat >= this.totalBeats && this.tail === null
+    return this.beat >= this.totalBeats && !this.inGrace
   }
 
   get progress() {
@@ -39,7 +42,9 @@ export class Timeline {
   }
 
   get waiting() {
-    return this.playing && this.mode === 'wait' && !this.accepted && !this.song.notes[this.index].isRest
+    if (!this.playing || this.mode !== 'wait') return false
+    const note = this.song.notes[this.index]
+    return !note.isRest && this.accepted.size < (note.pitches?.length ?? 1)
   }
 
   get start() {
@@ -54,7 +59,7 @@ export class Timeline {
 
   // Consecutive passes over the same bar must be distinct judge events.
   get continuousBeat() {
-    return this.beat + this.lap * (this.end - this.start) + (this.tail ?? 0)
+    return this.beat + this.lap * (this.end - this.start) + this.tail
   }
 
   setLoop(range: MeasureLoop | null) {
@@ -79,7 +84,8 @@ export class Timeline {
 
   seek(beat: number) {
     if (!Number.isFinite(beat)) return
-    this.tail = null
+    this.tail = 0
+    this.inGrace = false
     this.lap = 0
     this.beat =
       this.loop && (beat < this.start || beat >= this.end)
@@ -87,7 +93,9 @@ export class Timeline {
         : Math.min(this.totalBeats, Math.max(0, beat))
     const next = this.song.notes.findIndex((note) => note.startBeat > this.beat)
     this.index = (next < 0 ? this.song.notes.length : next) - 1
-    this.accepted = false
+    this.accepted.clear()
+    const finalStart = this.song.notes.at(-1)!.startBeat
+    this.lastElapsedMs = (Math.max(0, this.beat - finalStart) * 60000) / (this.song.bpm * this.speed)
     if (this.ended) this.pause()
   }
 
@@ -101,16 +109,22 @@ export class Timeline {
     this.playing = false
   }
 
+  hasHit(midi: number) {
+    return this.accepted.has(midi)
+  }
+
   hit(midi: number) {
     if (!this.waiting) return false
-    const pitch = this.song.notes[this.index].pitch
-    this.accepted = this.strict ? midi === pitch : (midi - pitch) % 12 === 0
-    return this.accepted
+    const pitch = matchPitch(pitchesOf(this.song.notes[this.index]), midi, this.strict, this.accepted)
+    if (pitch === undefined) return false
+    this.accepted.add(pitch)
+    return true
   }
 
   advance(seconds: number, lastWindowMs = 0) {
     if (!this.playing || this.waiting) return
-    let remaining = (seconds * this.song.bpm * this.speed) / 60
+    const bpm = this.song.bpm * this.speed
+    let remaining = (seconds * bpm) / 60
     if (!Number.isFinite(remaining) || remaining <= 0) return
 
     const end = this.end
@@ -119,6 +133,9 @@ export class Timeline {
     // at the next unplayed note even if a frame spans several boundaries.
     while (remaining > 0 && !this.waiting) {
       const next = this.song.notes[this.index + 1]
+      // Track the final onset in elapsed playing time, even when a speed
+      // change occurs during the note or its short late-hit window.
+      if (!next) this.lastElapsedMs += (remaining * 60000) / bpm
       const boundary = Math.min(end, next?.startBeat ?? end)
       const distance = boundary - this.beat
       if (remaining + EPSILON < distance) {
@@ -127,7 +144,7 @@ export class Timeline {
       }
       remaining -= distance
       this.beat = boundary
-      this.accepted = false
+      this.accepted.clear()
       if (boundary < end) {
         this.index++
       } else if (this.loop) {
@@ -144,14 +161,9 @@ export class Timeline {
         // A very fast final eighth note can end before its late-hit window.
         // Keep the scrubber at the end while the judge clock runs out.
         const last = this.song.notes[this.index]
-        const extra = (this.tail ?? 0) + Math.max(0, remaining)
-        const windowBeats = (lastWindowMs * this.song.bpm * this.speed) / 60000
-        if (!last.isRest && last.durationBeat + extra <= windowBeats + EPSILON) {
-          this.tail = extra
-          return
-        }
-        this.tail = null
-        this.pause()
+        if (!last.isRest && lastWindowMs > 0) this.tail += Math.max(0, remaining)
+        this.inGrace = !last.isRest && lastWindowMs > 0 && this.lastElapsedMs <= lastWindowMs + EPSILON
+        if (!this.inGrace) this.pause()
         return
       }
     }

@@ -71,6 +71,40 @@ test('wait requires a new attack at each pitched event and automatically plays r
   assert.equal(time.waiting, true)
 })
 
+test('wait chords retain correct tones across pauses, clearing them on a new slot, seek or loop', () => {
+  const song = fixture().song
+  const chord = { ...song.notes[0], pitch: 72, pitches: [60, 64, 72], durationBeat: 2 }
+  const time = new Timeline({ ...song, notes: [chord, { ...chord, startBeat: 2 }] })
+  time.setMode('wait')
+  time.setLoop([1, 1])
+  time.play()
+  assert.equal(time.hit(72), true)
+  assert.equal(time.hit(72), true)
+  assert.equal(time.hit(48), false)
+  assert.equal(time.hit(64), true)
+  time.advance(4)
+  assert.equal(time.beat, 0)
+  time.pause()
+  time.play()
+  assert.equal(time.hasHit(72), true)
+  assert.equal(time.hasHit(60), false)
+  time.strict = false
+  assert.equal(time.hit(48), true)
+  assert.equal(time.hasHit(60), true)
+  assert.equal(time.waiting, false)
+  time.advance(6)
+  assert.equal(time.beat, 2)
+  assert.equal(time.hasHit(60), false)
+  time.hit(60)
+  time.seek(2)
+  assert.equal(time.hasHit(60), false)
+  for (const midi of [60, 64, 60]) assert.equal(time.hit(midi), true)
+  time.advance(4)
+  assert.equal(time.beat, 0)
+  assert.equal(time.waiting, true)
+  assert.equal(time.hasHit(72), false)
+})
+
 test('loop endpoints include the full B measure and require a fresh hit after wrapping', () => {
   const time = fixture()
   time.setLoop([2, 2])
@@ -125,4 +159,33 @@ test('a short last note still gets its full late window without advancing the pl
   assert.equal(time.playing, false)
   time.play()
   assert.equal(time.continuousBeat, 0)
+})
+
+test('last-note grace counts elapsed playing time across tempo changes and pauses', () => {
+  const song = fixture().song
+  const onset = song.notes[0]
+  const time = new Timeline({ ...song, bpm: 240, notes: [onset, { ...onset, startBeat: 0.5 }] })
+  time.setMode('rhythm')
+  time.play()
+  time.advance(0.175, 160) // 50 ms after the second onset
+  time.speed = 1.5
+  time.advance(0.05, 160) // 100 ms, at the end of the score
+  assert.equal(time.beat, 1)
+  time.pause()
+  time.advance(4, 160)
+  time.speed = 0.5
+  time.play()
+  time.advance(0.06, 160) // 160 ms inclusive
+  assert.equal(time.playing, true)
+  assert.equal(time.ended, false)
+  assert.equal(time.beat, 1)
+  time.advance(0.001, 160)
+  assert.equal(time.ended, true)
+  assert.equal(time.playing, false)
+  time.seek(0.5)
+  time.play()
+  time.advance(0.1, 160)
+  time.speed = 1.5
+  time.advance(0.061, 160)
+  assert.equal(time.ended, true)
 })

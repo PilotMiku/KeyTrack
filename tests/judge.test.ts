@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { RhythmJudge } from '../src/judge'
+import { RhythmJudge, type Feedback } from '../src/judge'
 
 const key = { source: 'keyboard' as const, midi: 60, velocity: 90 }
 const target = (startBeat: number, durationBeat = 1, pitch = 60) => ({
@@ -20,6 +20,78 @@ test('Perfect and Good windows are symmetric and inclusive at every playback spe
       assert.equal(judge.status(12), kind)
     }
   }
+})
+
+test('tempo changes retain real elapsed time on both sides of the new tempo', () => {
+  for (const rate of [0.5, 1, 1.5]) {
+    const judge = new RhythmJudge()
+    const changeAt = (100 * 88) / 60000
+    judge.changeTempo(changeAt, 88)
+    const bpm = rate * 88
+    const pressAt = changeAt + (10 * bpm) / 60000
+    const hit = judge.press(key, pressAt, bpm, [target(0)])
+    assert.equal(hit?.kind, 'good')
+    assert.equal(hit.offsetMs, 110)
+  }
+  const judge = new RhythmJudge()
+  judge.changeTempo(0.06, 60) // 60 ms
+  judge.changeTempo(0.18, 120) // another 60 ms
+  judge.changeTempo(0.18, 180) // no playing time elapsed while paused
+  assert.equal(judge.tick(0.2, 30, [target(0)]), null) // exactly 160 ms
+  const missed = judge.tick(0.2005, 30, [target(0)])
+  assert.equal(missed?.offsetMs, 161)
+  assert.equal(missed.kind, 'miss')
+  judge.reset()
+  assert.equal(judge.press(key, 0.2, 240, [target(0)])?.offsetMs, 50)
+})
+
+test('overlap selects the closest onset in milliseconds across a tempo change', () => {
+  const judge = new RhythmJudge()
+  judge.changeTempo(0.4, 360)
+  const hit = judge.press(key, 0.41, 60, [target(0, 0.5), target(0.5)])
+  // Beat zero was 77 ms ago. The next note is still 90 ms away.
+  assert.equal(hit?.startBeat, 0)
+  assert.equal(hit.offsetMs, 77)
+})
+
+test('chord notes resolve independently, reporting each hit, error and missed key once', () => {
+  const events: Feedback[] = []
+  const errors: number[][] = []
+  const judge = new RhythmJudge((event) => events.push(event), (...args) => errors.push(args))
+  const notes = [
+    { ...target(0, 0.5, 67), pitches: [60, 64, 67] },
+    target(0.5, 0.5, 62),
+  ]
+  assert.equal(judge.press(key, 0, 180, notes)?.kind, 'perfect')
+  assert.equal(judge.press(key, 0.1, 180, notes), null)
+  assert.equal(judge.press({ ...key, midi: 63 }, 0.1, 180, notes), null)
+  assert.equal(judge.press({ ...key, midi: 64 }, 0.3, 180, notes)?.kind, 'good')
+  assert.equal(judge.status(0, 60), 'perfect')
+  assert.equal(judge.status(0, 64), 'good')
+  assert.equal(judge.status(0, 67), undefined)
+  judge.tick(1.1, 180, notes)
+  judge.tick(1.2, 180, notes)
+  assert.deepEqual(errors, [[0, 64, 63]])
+  assert.deepEqual(
+    events.map((e) => [e.kind, e.midi]),
+    [
+      ['perfect', 60],
+      ['good', 64],
+      ['miss', 67],
+      ['miss', 62],
+    ],
+  )
+  assert.deepEqual(judge.stats, { score: 165, combo: 0, maxCombo: 2, perfect: 1, good: 1, miss: 2 })
+})
+
+test('pitch-class chord matching prefers the exact octave and requires separate attacks', () => {
+  const judge = new RhythmJudge()
+  const notes = [{ ...target(0, 1, 72), pitches: [60, 72] }]
+  assert.equal(judge.press({ ...key, midi: 72 }, 0, 60, notes, false)?.midi, 72)
+  assert.equal(judge.status(0, 60), undefined)
+  assert.equal(judge.press({ ...key, midi: 48 }, 0.05, 60, notes, false)?.midi, 60)
+  assert.equal(judge.press(key, 0.06, 60, notes, false), null)
+  assert.equal(judge.stats.score, 200)
 })
 
 test('an early stray key can be corrected, a late key cannot count one miss twice', () => {

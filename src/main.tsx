@@ -4,6 +4,7 @@ import {
   Settings,
   CircleHelp,
   GraduationCap,
+  History,
   RefreshCw,
   X,
   LibraryBig,
@@ -34,6 +35,8 @@ import { sceneBackground, songArt } from './art'
 import { downloadMidi } from './midi-export'
 import { PracticeSession } from './session'
 import { Library } from './library'
+import { PracticeHistory } from './history'
+import { partNames, speeds, type Part } from './practice-data'
 import { Tutorial, tutorialSeen, markTutorialSeen } from './tutorial'
 import { useRoomTransitions } from './room-transitions'
 import { Score, VirtualPiano, Range, SeekBar } from './instruments'
@@ -44,8 +47,11 @@ import './panels.css'
 import './studio.css'
 import './tutorial.css'
 import './transitions.css'
+import './roll-landscape.css'
+import './scroll-speed.css'
+import './history.css'
 
-type Panel = 'settings' | 'library' | 'help' | 'loop' | 'tutorial' | null
+type Panel = 'settings' | 'library' | 'help' | 'loop' | 'tutorial' | 'history' | 'review' | null
 type Props = { s: PracticeSession; open: (panel: Panel) => void }
 type Display = {
   dark: boolean
@@ -113,6 +119,15 @@ function Header({
           >
             <GraduationCap size={18} />
             <b>新手</b>教程
+          </button>
+          <button
+            className="record-entry"
+            aria-label="练习记录"
+            title="练习记录"
+            onClick={() => open('history')}
+          >
+            <History size={17} />
+            <b>练习</b>记录
           </button>
         </nav>
         <div className="utilities">
@@ -192,7 +207,7 @@ function Player({ s, open, dark }: Props & Pick<Display, 'dark'>) {
           className="landscape"
           style={{ backgroundImage: sceneBackground(art) }}
         />
-        <div className="song" key={song.title}>
+        <div className={'song' + (s.parts.length > 1 ? ' split' : '')} key={song.title}>
           <h1>
             <button onClick={() => open('library')} title="切换曲目">
               <span className="song-title" title={song.title}>
@@ -201,10 +216,32 @@ function Player({ s, open, dark }: Props & Pick<Display, 'dark'>) {
               <ChevronDown size={21} />
             </button>
           </h1>
-          <span className="level">
-            <ChartNoAxesColumnIncreasing size={14} />
-            {song.level ?? '入门'}
-          </span>
+          {s.parts.length > 1 ? (
+            <label className={'part-picker ' + s.part}>
+              <Hand size={15} />
+              {partNames[s.part]}
+              <ChevronDown size={14} />
+              <select
+                aria-label="练习声部"
+                value={s.part}
+                onChange={(e) => {
+                  s.setPart(e.currentTarget.value as Part)
+                  e.currentTarget.blur()
+                }}
+              >
+                {s.parts.map((part) => (
+                  <option value={part} key={part}>
+                    {partNames[part]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <span className="level">
+              <ChartNoAxesColumnIncreasing size={14} />
+              {song.level ?? '入门'}
+            </span>
+          )}
         </div>
         <div className="meta">
           <span>{song.keyName ?? 'C 大调'}</span>
@@ -269,7 +306,7 @@ function Player({ s, open, dark }: Props & Pick<Display, 'dark'>) {
                 e.target.blur()
               }}
             >
-              {[0.5, 0.75, 1, 1.25, 1.5].map((rate) => (
+              {speeds.map((rate) => (
                 <option key={rate} value={rate}>
                   {rate}×
                 </option>
@@ -293,7 +330,7 @@ function Player({ s, open, dark }: Props & Pick<Display, 'dark'>) {
           <button
             title="下载 MIDI 文件"
             aria-label="下载 MIDI 文件"
-            onClick={() => downloadMidi(song)}
+            onClick={() => downloadMidi(s.score)}
           >
             <Download size={19} />
             MIDI
@@ -305,6 +342,8 @@ function Player({ s, open, dark }: Props & Pick<Display, 'dark'>) {
 }
 
 const panels = {
+  history: ['练习记录', History],
+  review: ['练习记录', History],
   tutorial: ['新手教程', GraduationCap],
   settings: ['练习设置', Settings],
   library: ['曲库', ListMusic],
@@ -341,16 +380,18 @@ function Modal({
   useEffect(() => {
     const dialog = ref.current!
     const lesson = panel === 'tutorial'
-    const resume = lesson && !s.challenge && s.line.playing
+    const history = panel === 'history' || panel === 'review'
+    const before = s.line
+    const resume = (lesson || history) && !s.challenge && s.line.playing
     const restoreClick = lesson && s.line.mode === 'free' && s.metronome
-    if ((s.challenge || lesson) && s.line.playing) s.pause()
+    if ((s.challenge || lesson || history) && s.line.playing) s.pause()
     if (restoreClick) s.toggleMetronome()
     s.keyboard.stop()
     dialog.showModal()
     return () => {
       dialog.close()
       s.keyboard.start()
-      if (resume && !document.hidden) s.toggle()
+      if (resume && s.line === before && !document.hidden) s.toggle()
       if (restoreClick && !document.hidden) s.toggleMetronome()
     }
   }, [s, panel])
@@ -479,8 +520,10 @@ function App() {
   }, [dark])
   useEffect(() => {
     s.keyboard.onEscape = () => setFocused(false)
+    s.openReview = () => setPanel('review')
     return () => {
       s.keyboard.onEscape = undefined
+      s.openReview = () => {}
     }
   }, [s])
   const close = () => open(null)
@@ -495,16 +538,16 @@ function App() {
         toggleDark={() => setDark(!dark)}
         toggleFocus={() => setFocused(!focused)}
       />
-      <main
-        ref={room}
-        className={'wrap' + (s.falling ? ' rolling' : '') + (focused ? ' focused' : '')}
-      >
+      <main ref={room} className={'wrap' + (s.falling ? ' rolling' : '') + (focused ? ' focused' : '')}>
         <Player s={s} open={open} dark={dark} />
         {!s.falling && <Score s={s} />}
         <VirtualPiano s={s} />
       </main>
       {panel && (
         <Modal panel={panel} key={panel} close={close} s={s}>
+          {(panel === 'history' || panel === 'review') && (
+            <PracticeHistory s={s} review={panel === 'review'} close={close} />
+          )}
           {panel === 'tutorial' && <Tutorial s={s} close={close} />}
           {panel === 'library' && <Library s={s} close={close} />}
           {panel === 'loop' && <Loop s={s} close={close} />}
@@ -546,6 +589,20 @@ function App() {
                   CC BY 3.0 采样说明
                 </a>
               </p>
+              <label className="setting">
+                下落谱特效
+                <select
+                  aria-label="下落谱特效"
+                  value={s.edgeEffects ? 'full' : 'keys'}
+                  onChange={(e) => {
+                    s.edgeEffects = e.currentTarget.value === 'full'
+                    s.publish()
+                  }}
+                >
+                  <option value="full">星光与涟漪</option>
+                  <option value="keys">仅琴键</option>
+                </select>
+              </label>
               <label className="setting">
                 跟弹音高匹配
                 <select
@@ -604,6 +661,22 @@ function App() {
                   文件，可在音序器、打谱或电钢琴软件中打开。
                 </p>
                 <h3>
+                  <Hand />
+                  双手与和弦
+                </h3>
+                <p>
+                  在曲库找「双手和弦练习」。点曲名旁的「双手」可单练左手或右手。蓝色代表左手，紫色代表右手。
+                  和弦的各个音要一起弹，等待跟弹允许逐个按齐。下载 MIDI 始终保留完整曲谱。
+                </p>
+                <h3>
+                  <History />
+                  练习记录
+                </h3>
+                <p>
+                  跟弹准确率按正确落键占比计算。挑战命中率按 Perfect 和 Good 占全部判定的比例计算。
+                  点「错音复练」可循环练习指定小节。刷新后会暂停在上次练习位置，挑战从该处重新计分。
+                </p>
+                <h3>
                   <TimerReset />
                   等待跟弹
                 </h3>
@@ -614,13 +687,19 @@ function App() {
                   <Gamepad2 />
                   下落挑战
                 </h3>
+                <p>手机打开下落谱时默认横屏。点左上角收起图标可退出横屏，进度和成绩都会保留。</p>
+                <p>
+                  点下落谱上方的「流速」调整音符间距和下落速度。电脑上按 [ 减速、] 加速。流速越快，能提前看到的音符越少，曲速和判定时间不变。
+                </p>
+                <p>
+                  Perfect 会在谱面两侧点亮金色星轨，Good 会激起蓝色涟漪。想让画面更安静，可在「练习设置」里把「下落谱特效」改为「仅琴键」。
+                </p>
                 <p>
                   按空格或点开始，预备两拍。音符下沿到亮线时按键，色块长度提示时值，虚线区间休止。只看落键时间，松键不扣分。
                 </p>
                 <p>
-                  提前或延后 80 毫秒以内为 Perfect（100 分），超过 80 毫秒、在 160 毫秒以内为
-                  Good（65 分）。 按错可以补按，超过时限仍未按对才算 Miss
-                  并中断连击。跳转或更改循环会重新计分。
+                  提前或延后 80 毫秒以内为 Perfect（100 分），超过 80 毫秒、在 160 毫秒以内为 Good（65
+                  分）。 按错可以补按，超过时限仍未按对才算 Miss 并中断连击。跳转或更改循环会重新计分。
                 </p>
                 <h3>
                   <Piano />

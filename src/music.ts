@@ -5,8 +5,14 @@ import { originals } from './originals'
 import { pianoClassics } from './piano-classics'
 import { scottish } from './scottish'
 import { studies } from './studies'
+
+export type Hand = 'left' | 'right'
+
 export type ScoreNote = {
+  // One onset occupies one slot. The highest pitch remains the melody.
   pitch: number
+  pitches?: number[]
+  hands?: Hand[]
   jianpu: string
   key: string
   startBeat: number
@@ -14,8 +20,15 @@ export type ScoreNote = {
   isRest: boolean
 }
 
+type Voicing = Pick<ScoreNote, 'isRest' | 'pitch' | 'pitches'>
+export const pitchesOf = (note: Voicing) => (note.isRest ? [] : note.pitches ?? [note.pitch])
+const defaultHand = (midi: number): Hand => (midi < 60 ? 'left' : 'right')
+export const handsOf = (note: Voicing & { hands?: Hand[] }) =>
+  note.hands ?? pitchesOf(note).map(defaultHand)
+
 export type Song = {
   title: string
+  importId?: string
   bpm: number
   timeSignature: [number, number]
   notes: ScoreNote[]
@@ -54,6 +67,33 @@ export function midiToJianpu(midi: number) {
   return degrees[midi % 12] + (octave < 0 ? '\u0323' : '\u0307').repeat(Math.abs(octave))
 }
 
+// Brackets group pitches sharing an onset and duration, e.g. [L1-,R3,R5]:2.
+// Resolve hand labels before sorting so crossed hands keep their assignments.
+function parseVoicing(symbol: string, bar: number): Pick<ScoreNote, 'pitch' | 'pitches' | 'hands'> {
+  if (symbol === '0') return { pitch: -1 }
+  const chord = symbol.startsWith('[') && symbol.endsWith(']')
+  const parts = chord ? symbol.slice(1, -1).split(',') : [symbol]
+  if (chord && (parts.length < 2 || parts.length > 10))
+    throw new Error('第 ' + bar + ' 小节的和弦需要 2–10 个音')
+  const tones = parts.map((part) => {
+    const match = /^([LR]?)(♯?[1-7])([+-]?)$/.exec(part)
+    if (!match || !degrees.includes(match[2]))
+      throw new Error('第 ' + bar + ' 小节无法识别「' + part.slice(0, 15) + '」')
+    const [, side, degree, register] = match
+    const pitch = 60 + degrees.indexOf(degree) + (register === '+' ? 12 : register === '-' ? -12 : 0)
+    const hand: Hand = side === 'L' ? 'left' : side === 'R' ? 'right' : defaultHand(pitch)
+    return { pitch, side, hand }
+  })
+  tones.sort((a, b) => a.pitch - b.pitch)
+  const pitches = tones.map((tone) => tone.pitch)
+  if (new Set(pitches).size !== pitches.length)
+    throw new Error('第 ' + bar + ' 小节的和弦中有重复音')
+  const result: Pick<ScoreNote, 'pitch' | 'pitches' | 'hands'> = { pitch: pitches.at(-1)! }
+  if (chord) result.pitches = pitches
+  if (tones.some((tone) => tone.side)) result.hands = tones.map((tone) => tone.hand)
+  return result
+}
+
 // Each string is one measure. Suffix + / - changes octave, :n sets duration in beats.
 export function defineSong(
   title: string,
@@ -72,30 +112,24 @@ export function defineSong(
   const notes: ScoreNote[] = []
   let startBeat = 0
   for (const [i, bar] of bars.entries()) {
-    for (const token of bar.trim().split(/\s+/)) {
-      const match = /^(♯?[1-7]|0)([+-]?)(?::(\d+(?:\.\d+)?))?$/.exec(token)
+    const normalized = bar.trim().replace(/\[([^\[\]]+)\]/g, (_, group: string) =>
+      '[' + group.split(',').map((part) => part.trim()).join(',') + ']',
+    )
+    for (const token of normalized.split(/\s+/)) {
+      const match = /^([^:]+)(?::(\d+(?:\.\d+)?))?$/.exec(token)
       if (!match) throw new Error('第 ' + (i + 1) + ' 小节无法识别「' + token.slice(0, 15) + '」')
-      const [, degree, register, length] = match
+      const [, symbol, length] = match
       const durationBeat = Number(length ?? 1)
-      const isRest = degree === '0'
-      const pitch = isRest
-        ? -1
-        : 60 + degrees.indexOf(degree) + (register === '+' ? 12 : register === '-' ? -12 : 0)
-      if (
-        (!isRest && !degrees.includes(degree)) ||
-        (isRest && register) ||
-        !Number.isFinite(durationBeat) ||
-        durationBeat < 0.5 ||
-        durationBeat % 0.5
-      )
+      if (!Number.isFinite(durationBeat) || durationBeat < 0.5 || durationBeat % 0.5)
         throw new Error('第 ' + (i + 1) + ' 小节的音符或时值无效「' + token.slice(0, 15) + '」')
+      const voicing = parseVoicing(symbol, i + 1)
       notes.push({
-        pitch,
-        jianpu: midiToJianpu(pitch),
-        key: midiToKeyLabel(pitch),
+        ...voicing,
+        jianpu: midiToJianpu(voicing.pitch),
+        key: midiToKeyLabel(voicing.pitch),
         startBeat,
         durationBeat,
-        isRest,
+        isRest: voicing.pitch < 0,
       })
       startBeat += durationBeat
     }
@@ -207,4 +241,15 @@ export const songs: Song[] = [
       keyName: args[0] === '雨巷灯影' ? 'A 小调' : 'C 大调',
     }),
   ),
+  {
+    ...defineSong('双手和弦练习', 72, [4, 4], [
+      '[L1-,R3,R5]:2 [L1-,R3,R5]:2',
+      '[L4-,R4,R6]:2 [L4-,R4,R6]:2',
+      '[L5-,R5,R7]:2 [L5-,R5,R7]:2',
+      '[L1-,R3,R5]:3 0',
+    ]),
+    category: '练习',
+    level: '入门',
+    focus: '左右手分练 · 三和弦',
+  },
 ]

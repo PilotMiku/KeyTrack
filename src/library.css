@@ -351,6 +351,16 @@ dialog:has(.song-library, .score-import) {
   gap: 10px;
   grid-template-columns: minmax(0, 1fr) 92px 92px;
 }
+.midi-fields {
+  display: grid;
+  gap: 10px;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.midi-fields select {
+  width: 100%;
+  text-overflow: ellipsis;
+}
 .score-import label {
   display: grid;
   gap: 7px;
@@ -407,6 +417,18 @@ dialog:has(.song-library, .score-import) {
   }
   .score-fields label:first-child {
     grid-column: 1/-1;
+  }
+  .midi-fields:has(label:nth-child(3)) {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .midi-fields:has(label:nth-child(3)) label:first-child {
+    grid-column: 1/-1;
+  }
+  .score-import:has(.midi-fields) textarea {
+    height: clamp(108px, 13dvh, 140px);
+    padding-block: 7px;
+    line-height: 1.4;
   }
   .score-import input:not([type='file']),
   .score-import select,

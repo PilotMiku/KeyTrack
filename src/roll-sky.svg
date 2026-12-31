@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 320" preserveAspectRatio="none">
+  <defs>
+    <radialGradient id="halo">
+      <stop stop-color="#deffff"/>
+      <stop offset=".14" stop-color="#9ceaff" stop-opacity=".5"/>
+      <stop offset="1" stop-color="#85cfff" stop-opacity="0"/>
+    </radialGradient>
+    <g id="star">
+      <circle r="14" fill="url(#halo)"/>
+      <path d="M0-7 Q.5-.5 5 0 Q.5.5 0 7 Q-.5.5-5 0 Q-.5-.5 0-7" fill="#edffff"/>
+    </g>
+    <circle id="dot" r="1.7" fill="#d3f6ff"/>
+  </defs>
+  <g fill="none" stroke="#94dfff" stroke-opacity=".26" stroke-width=".9">
+    <path d="M-4 76L54 41 94 69 150 51 207 91 255 82M94 69L124 110 207 91"/>
+    <path d="M820 86L881 45 906 76 968 57 1010 96 1086 67 1131 79M968 57L1029 25 1086 67"/>
+  </g>
+  <use href="#dot" x="54" y="41"/>
+  <use href="#star" x="94" y="69"/>
+  <use href="#dot" x="150" y="51"/>
+  <use href="#dot" x="124" y="110"/>
+  <use href="#star" x="207" y="91"/>
+  <use href="#dot" x="255" y="82"/>
+  <use href="#dot" x="820" y="86"/>
+  <use href="#star" x="881" y="45"/>
+  <use href="#dot" x="906" y="76"/>
+  <use href="#dot" x="968" y="57"/>
+  <use href="#dot" x="1029" y="25"/>
+  <use href="#star" x="1010" y="96"/>
+  <use href="#dot" x="1086" y="67"/>
+</svg>
