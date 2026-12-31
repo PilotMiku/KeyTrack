@@ -243,15 +243,12 @@
       transform: translateX(10px);
     }
   }
+  /* Keep the key surface opaque while the hover effect changes. */
   .key {
     transition:
       transform 0.13s cubic-bezier(0.25, 0.75, 0.45, 1.5),
-      background-color 0.09s,
+      filter 0.09s,
       color 0.07s;
-  }
-  /* Fading the black key's background would expose the white keys beneath it. */
-  .key.black {
-    transition-property: transform, filter, color;
   }
   .key.held,
   .key.target:not(.held) {
